@@ -1,0 +1,42 @@
+# === Secrets — NEVER commit ===
+deepseek.txt
+*.key
+.env
+.env.*
+
+# === Android signing — never commit keystores ===
+*.jks
+*.keystore
+key.properties
+**/android/key.properties
+# Exception: the non-secret debug keystore IS committed for consistent CI signing
+!android/app/debug.keystore
+
+# === Flutter / Dart / Pub ===
+**/doc/api/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+app.*.symbols
+app.*.map.json
+
+# === Android build artifacts ===
+/android/app/debug
+/android/app/profile
+/android/app/release
+**/android/local.properties
+**/android/.gradle/
+**/android/captures/
+
+# === Downloaded CI artifacts (large APKs) ===
+apk_out/
+
+# === IDE / OS ===
+.idea/
+*.iml
+*.log
+.DS_Store
+.vscode/

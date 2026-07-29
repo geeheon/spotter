@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../engine/util.dart';
+
+class LoggedSet {
+  final int reps;
+  final double weight;
+  final double? rpe;
+  const LoggedSet({required this.reps, required this.weight, this.rpe});
+}
+
+/// Manual set entry — a fast bottom sheet with steppers. Always available as a
+/// first-class path (voice is layered on top later).
+Future<LoggedSet?> showLogSetSheet(
+  BuildContext context, {
+  required String exerciseName,
+  required double initialWeight,
+  required int initialReps,
+  required double increment,
+  required bool bodyweight,
+  double? initialRpe,
+  String confirmLabel = 'Log set',
+}) {
+  return showModalBottomSheet<LoggedSet>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _LogSetSheet(
+      exerciseName: exerciseName,
+      initialWeight: initialWeight,
+      initialReps: initialReps,
+      increment: increment,
+      bodyweight: bodyweight,
+      initialRpe: initialRpe,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
+class _LogSetSheet extends StatefulWidget {
+  final String exerciseName;
+  final double initialWeight;
+  final int initialReps;
+  final double increment;
+  final bool bodyweight;
+  final double? initialRpe;
+  final String confirmLabel;
+
+  const _LogSetSheet({
+    required this.exerciseName,
+    required this.initialWeight,
+    required this.initialReps,
+    required this.increment,
+    required this.bodyweight,
+    this.initialRpe,
+    required this.confirmLabel,
+  });
+
+  @override
+  State<_LogSetSheet> createState() => _LogSetSheetState();
+}
+
+class _LogSetSheetState extends State<_LogSetSheet> {
+  late int _reps = widget.initialReps;
+  late double _weight = widget.initialWeight;
+  late double? _rpe = widget.initialRpe;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final mq = MediaQuery.of(context);
+    final bottomInset = mq.viewInsets.bottom + mq.viewPadding.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(widget.exerciseName, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 16),
+          _stepper(
+            label: 'Reps',
+            value: '$_reps',
+            onMinus: () => setState(() => _reps = (_reps - 1).clamp(0, 100)),
+            onPlus: () => setState(() => _reps = (_reps + 1).clamp(0, 100)),
+            onTapValue: () => _typeValue(
+              label: 'Reps',
+              current: '$_reps',
+              decimal: false,
+              apply: (v) => _reps = v.round().clamp(0, 100),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _stepper(
+            label: widget.bodyweight ? 'Added weight (kg)' : 'Weight (kg)',
+            value: fmtKg(_weight),
+            onMinus: () => setState(
+                () => _weight = (_weight - widget.increment).clamp(0, 1000)),
+            onPlus: () => setState(
+                () => _weight = (_weight + widget.increment).clamp(0, 1000)),
+            onTapValue: () => _typeValue(
+              label: 'Weight (kg)',
+              current: fmtKg(_weight),
+              decimal: true,
+              apply: (v) => _weight = v.clamp(0, 1000),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _stepper(
+            label: 'RPE (optional)',
+            value: _rpe == null ? '—' : fmtKg(_rpe!),
+            onMinus: () => setState(() {
+              if (_rpe == null) {
+                _rpe = 8;
+              } else {
+                final next = _rpe! - 0.5;
+                _rpe = next < 5 ? null : next;
+              }
+            }),
+            onPlus: () => setState(
+                () => _rpe = ((_rpe ?? 6.5) + 0.5).clamp(5, 10).toDouble()),
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: _reps <= 0
+                ? null
+                : () => Navigator.of(context).pop(
+                    LoggedSet(reps: _reps, weight: _weight, rpe: _rpe)),
+            icon: const Icon(Icons.check),
+            label: Text(widget.confirmLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Numeric keypad entry for a stepper value — 16 taps of +2.5 kg is no way
+  /// to get from 20 to 60.
+  Future<void> _typeValue({
+    required String label,
+    required String current,
+    required bool decimal,
+    required void Function(double v) apply,
+  }) async {
+    final ctrl = TextEditingController(text: current);
+    ctrl.selection =
+        TextSelection(baseOffset: 0, extentOffset: ctrl.text.length);
+    final entered = await showDialog<double>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: Text(label),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(
+                RegExp(decimal ? r'[\d.]' : r'\d')),
+          ],
+          onSubmitted: (_) =>
+              Navigator.of(dctx).pop(double.tryParse(ctrl.text)),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dctx).pop(null),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () =>
+                  Navigator.of(dctx).pop(double.tryParse(ctrl.text)),
+              child: const Text('OK')),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (entered != null && mounted) setState(() => apply(entered));
+  }
+
+  Widget _stepper({
+    required String label,
+    required String value,
+    required VoidCallback onMinus,
+    required VoidCallback onPlus,
+    VoidCallback? onTapValue,
+  }) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+            child: Text(label,
+                style: theme.textTheme.bodyLarge
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant))),
+        _HoldIconButton(onTick: onMinus, icon: Icons.remove),
+        SizedBox(
+          width: 64,
+          child: InkWell(
+            onTap: onTapValue,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(value,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ),
+        _HoldIconButton(onTick: onPlus, icon: Icons.add),
+      ],
+    );
+  }
+}
+
+/// Filled-tonal icon button that auto-repeats while held down.
+class _HoldIconButton extends StatefulWidget {
+  final VoidCallback onTick;
+  final IconData icon;
+  const _HoldIconButton({required this.onTick, required this.icon});
+
+  @override
+  State<_HoldIconButton> createState() => _HoldIconButtonState();
+}
+
+class _HoldIconButtonState extends State<_HoldIconButton> {
+  Timer? _timer;
+
+  void _start() {
+    _timer?.cancel();
+    _timer = Timer.periodic(
+        const Duration(milliseconds: 110), (_) => widget.onTick());
+  }
+
+  void _stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onLongPressStart: (_) => _start(),
+      onLongPressEnd: (_) => _stop(),
+      onLongPressCancel: _stop,
+      child: IconButton.filledTonal(
+          onPressed: widget.onTick, icon: Icon(widget.icon)),
+    );
+  }
+}

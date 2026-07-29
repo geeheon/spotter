@@ -1,0 +1,47 @@
+import 'converters.dart';
+
+/// One logged working set. Rest time is DERIVED from consecutive
+/// [loggedAt]/[startedAt] timestamps, never stored.
+class WorkoutSet {
+  final String id;
+  final String exerciseId;
+  final int setIndex;
+  final int reps;
+  final double weightKg;
+  final double? rpe;
+  final DateTime? startedAt;
+  final DateTime loggedAt;
+
+  const WorkoutSet({
+    required this.id,
+    required this.exerciseId,
+    required this.setIndex,
+    required this.reps,
+    required this.weightKg,
+    this.rpe,
+    this.startedAt,
+    required this.loggedAt,
+  });
+
+  factory WorkoutSet.fromMap(String id, Map<String, dynamic> m) => WorkoutSet(
+        id: id,
+        exerciseId: m['exercise_id'] as String? ?? '',
+        setIndex: (m['set_index'] as num?)?.toInt() ?? 0,
+        reps: (m['reps'] as num?)?.toInt() ?? 0,
+        weightKg: (m['weight_kg'] as num?)?.toDouble() ?? 0,
+        rpe: (m['rpe'] as num?)?.toDouble(),
+        startedAt: asDateTime(m['started_at']),
+        loggedAt:
+            asDateTime(m['logged_at']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+      );
+
+  Map<String, dynamic> toMap() => {
+        'exercise_id': exerciseId,
+        'set_index': setIndex,
+        'reps': reps,
+        'weight_kg': weightKg,
+        'rpe': rpe,
+        'started_at': startedAt,
+        'logged_at': loggedAt,
+      };
+}

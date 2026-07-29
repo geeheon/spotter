@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "389755507883",
+    "project_id": "spotter-f669f",
+    "storage_bucket": "spotter-f669f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:389755507883:android:2b630ad680eea6f00413ee",
+        "android_client_info": {
+          "package_name": "com.geeheon.spotter"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCIjXhkLnv8lhs2xT3tVQ5jRJr9uOzXqyo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

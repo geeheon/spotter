@@ -1,0 +1,14 @@
+rules_version = '2';
+
+// Spotter is single-user: every document lives under users/{uid}/... and only
+// that signed-in user may touch it. The `{document=**}` wildcard covers every
+// current and future subcollection (profile, equipment, exercises, programs,
+// workouts + sets, bodyweight, prs, weekly_reports) so adding a collection
+// never requires a rules change.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
