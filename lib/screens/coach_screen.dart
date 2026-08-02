@@ -245,8 +245,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(text,
-                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.5)),
+                _aiText(text, theme.textTheme.bodyLarge?.copyWith(height: 1.5)),
                 if (cost != null || footer != null) ...[
                   const SizedBox(height: 10),
                   Text(footer ?? cost!.label,
@@ -258,6 +257,44 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
           ),
         ),
       );
+
+  /// The model is asked for plain text, but markdown still slips through (and
+  /// older saved reports contain it). Render the common bits — **bold**,
+  /// `#` headings, `- ` bullets — instead of showing raw asterisks.
+  Widget _aiText(String text, TextStyle? base) {
+    final lines = text.split('\n');
+    final spans = <TextSpan>[];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var heading = false;
+      final h = RegExp(r'^\s*#{1,6}\s+').firstMatch(line);
+      if (h != null) {
+        line = line.substring(h.end);
+        heading = true;
+      }
+      line = line.replaceFirstMapped(
+          RegExp(r'^(\s*)[-*]\s+'), (m) => '${m[1]}•  ');
+      spans.addAll(_inlineSpans(line, bold: heading));
+      if (i < lines.length - 1) spans.add(const TextSpan(text: '\n'));
+    }
+    return Text.rich(TextSpan(children: spans), style: base);
+  }
+
+  List<TextSpan> _inlineSpans(String line, {required bool bold}) {
+    const boldStyle = TextStyle(fontWeight: FontWeight.w600);
+    final parts = line.split('**');
+    // An even part count means an unpaired ** — leave the line untouched
+    // rather than bolding the wrong half.
+    if (parts.length.isEven) {
+      return [TextSpan(text: line, style: bold ? boldStyle : null)];
+    }
+    return [
+      for (var j = 0; j < parts.length; j++)
+        if (parts[j].isNotEmpty)
+          TextSpan(
+              text: parts[j], style: (bold || j.isOdd) ? boldStyle : null),
+    ];
+  }
 
   /// Past weeks, read-only — the coach's paper trail.
   List<Widget> _journal(ThemeData theme, List<WeeklyReport> past) {
@@ -277,9 +314,8 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(r.text,
-                      style:
-                          theme.textTheme.bodyMedium?.copyWith(height: 1.5)),
+                  child: _aiText(r.text,
+                      theme.textTheme.bodyMedium?.copyWith(height: 1.5)),
                 ),
               ],
             ),

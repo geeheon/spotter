@@ -222,7 +222,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(day.name, style: theme.textTheme.titleMedium),
-            Text('Elapsed ${mmss(DateTime.now().difference(startedAt))}',
+            Text('Elapsed ${hms(DateTime.now().difference(startedAt))}',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ],
@@ -474,13 +474,15 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   /// Carry-over card for the exercise the lifter just finished, so its
-  /// closing line (and next-session call) survives the auto-advance.
+  /// closing line (and next-session call) survives the auto-advance. Labelled
+  /// as a wrap-up note — read next to a new exercise it was mistaken for an
+  /// instruction about the one on screen. Dismissible for the same reason.
   Widget _finishedExerciseCue(ThemeData theme, String? name) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Card(
           color: theme.colorScheme.surfaceContainerHigh,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -491,22 +493,33 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (name != null)
-                        Text(name,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant)),
+                      Text(
+                          name == null
+                              ? 'Done — note for next session'
+                              : '$name done — note for next session',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant)),
                       Text(_coachLine!, style: theme.textTheme.bodyMedium),
                     ],
                   ),
                 ),
                 if (_coachLoading)
                   const Padding(
-                    padding: EdgeInsets.only(left: 8),
+                    padding: EdgeInsets.only(left: 8, top: 4),
                     child: SizedBox(
                         width: 12,
                         height: 12,
                         child: CircularProgressIndicator(strokeWidth: 2)),
                   ),
+                InkWell(
+                  onTap: _invalidateCoachLine,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(Icons.close,
+                        size: 18, color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ),
               ],
             ),
           ),

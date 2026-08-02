@@ -194,7 +194,7 @@ class _SummarySheetState extends State<_SummarySheet> {
           const SizedBox(height: 16),
           Row(
             children: [
-              _stat(theme, mmss(d.duration), 'duration'),
+              _stat(theme, hms(d.duration), 'duration'),
               _stat(theme, '${d.volumeKg.round()} kg', 'volume'),
               _stat(theme, '${d.setsDone}/${d.setsPlanned}', 'sets'),
             ],

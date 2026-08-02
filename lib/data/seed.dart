@@ -9,7 +9,10 @@ class SeedService {
 
   Future<void> ensureSeeded() async {
     final prog = await db.programs.doc('main').get();
-    if (prog.exists) return;
+    if (prog.exists) {
+      await _syncNewLibraryEntries();
+      return;
+    }
 
     final batch = db.fs.batch();
     batch.set(db.equipmentDoc, _equipment.toMap());
@@ -23,6 +26,36 @@ class SeedService {
       batch.set(db.profileDoc, _defaultProfile().toMap());
     }
     await batch.commit();
+  }
+
+  /// Upserts exercises/equipment added to the seed after the first install
+  /// (e.g. the ab power tower). Fills gaps only — existing docs are never
+  /// touched, so anything the owner has edited stays as-is.
+  Future<void> _syncNewLibraryEntries() async {
+    final batch = db.fs.batch();
+    var dirty = false;
+
+    final have = (await db.exercises.get()).docs.map((d) => d.id).toSet();
+    for (final e in _exercises) {
+      if (have.contains(e.id)) continue;
+      batch.set(db.exercises.doc(e.id), e.toMap());
+      dirty = true;
+    }
+
+    final eqSnap = await db.equipmentDoc.get();
+    final eq = eqSnap.exists && eqSnap.data() != null
+        ? Equipment.fromMap(eqSnap.data()!)
+        : const Equipment();
+    final names = eq.items.map((i) => i.name).toSet();
+    final added =
+        _equipment.items.where((i) => !names.contains(i.name)).toList();
+    if (added.isNotEmpty) {
+      batch.set(
+          db.equipmentDoc, Equipment(items: [...eq.items, ...added]).toMap());
+      dirty = true;
+    }
+
+    if (dirty) await batch.commit();
   }
 }
 
@@ -49,6 +82,8 @@ const _equipment = Equipment(items: [
   EquipmentItem(
       name: 'Curl attachment', loadType: LoadType.machine, incrementKg: 2.5),
   EquipmentItem(name: 'Bodyweight', loadType: LoadType.bodyweight, incrementKg: 2.5),
+  EquipmentItem(
+      name: 'Ab power tower', loadType: LoadType.bodyweight, incrementKg: 2.5),
 ]);
 
 const _exercises = <Exercise>[
@@ -175,6 +210,15 @@ const _exercises = <Exercise>[
       repRangeLow: 10,
       repRangeHigh: 12,
       loadType: LoadType.barbell),
+  Exercise(
+      id: 'ab_tower_knee_raise',
+      name: 'Knee Raise (Ab Tower)',
+      primaryMuscle: 'Abs',
+      equipmentRef: 'Ab power tower',
+      repRangeLow: 10,
+      repRangeHigh: 15,
+      loadType: LoadType.bodyweight,
+      bodyweight: true),
   Exercise(
       id: 'db_lateral_raise',
       name: 'DB Lateral Raise',

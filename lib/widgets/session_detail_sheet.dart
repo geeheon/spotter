@@ -64,7 +64,7 @@ class _SessionDetailSheet extends StatelessWidget {
           Text(
             [
               DateFormat('EEEE d MMMM').format(w.date),
-              if (duration != null) '${mmss(duration)} long',
+              if (duration != null) '${hms(duration)} long',
               if (volume > 0) '$volume kg volume',
             ].join(' · '),
             style: muted,

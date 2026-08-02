@@ -17,4 +17,6 @@ const exerciseCues = <String, String>{
   'db_row': 'Flat back, pull the dumbbell to your hip, no torso rotation.',
   'decline_bench': 'Controlled descent to the lower chest, then drive up evenly.',
   'db_lateral_raise': 'Lead with the elbows, slight bend, stop at shoulder height.',
+  'ab_tower_knee_raise':
+      'Back flat against the pad, no swinging — curl the hips up, lower slow.',
 };
