@@ -131,10 +131,17 @@ StandardLift? standardLiftForName(String name) {
       !has('incline') &&
       !has('decline') &&
       !has('close') &&
-      !has('dumbbell')) {
+      !has('dumbbell') &&
+      !has('smith')) {
     return StandardLift.bench;
   }
-  if (has('deadlift') && !has('romanian') && !has('stiff') && !has('sumo')) {
+  if (has('deadlift') &&
+      !has('romanian') &&
+      !has('stiff') &&
+      !has('sumo') &&
+      !has('smith') &&
+      !has('trap bar') &&
+      !has('hex bar')) {
     return StandardLift.deadlift;
   }
   if ((has('overhead press') || has('military press') || n == 'ohp') &&
@@ -144,7 +151,8 @@ StandardLift? standardLiftForName(String name) {
   }
   if (has('row') &&
       (has('barbell') || has('bent over') || has('bent-over')) &&
-      !has('dumbbell')) {
+      !has('dumbbell') &&
+      !has('smith')) {
     return StandardLift.row;
   }
   return null;

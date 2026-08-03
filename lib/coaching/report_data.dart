@@ -52,6 +52,7 @@ WeeklyReportData buildWeeklyReportData(
   Goal goal, {
   required DateTime now,
   int days = 7,
+  double? bodyweightKg,
 }) {
   final from = addDays(now, -days);
   final inWindow = sessions
@@ -61,7 +62,9 @@ WeeklyReportData buildWeeklyReportData(
   var totalVolume = 0.0;
   final byExercise = <String, List<WorkoutSet>>{};
   for (final s in inWindow) {
-    totalVolume += sessionVolume(toEntries(s.sets));
+    // Honest volume — the same dumbbell-doubled / bodyweight-credited figure
+    // every screen shows, so the report's tonnage matches the app.
+    totalVolume += honestSessionVolume(s.sets, exMap, bodyweightKg);
     for (final st in s.sets) {
       (byExercise[st.exerciseId] ??= []).add(st);
     }
@@ -70,10 +73,14 @@ WeeklyReportData buildWeeklyReportData(
   final lifts = <ExerciseProgress>[];
   byExercise.forEach((exId, sets) {
     final ex = exMap[exId];
+    // Cardio has no reps/weight — a progress row would read "hold 0 kg" and
+    // feed the LLM a phantom deload candidate.
+    if (ex?.cardio ?? false) return;
     final entries = toEntries(sets);
     var topW = 0.0;
     var topR = 0;
     for (final st in sets) {
+      if (st.isWarmup) continue; // a mistagged heavy ramp set isn't a top set
       if (st.weightKg > topW || (st.weightKg == topW && st.reps > topR)) {
         topW = st.weightKg;
         topR = st.reps;
@@ -91,7 +98,7 @@ WeeklyReportData buildWeeklyReportData(
       topWeightKg: topW,
       topReps: topR,
       est1RM: bestEst1RM(entries),
-      volume: sessionVolume(entries),
+      volume: honestSessionVolume(sets, exMap, bodyweightKg),
       next: recommendFromHistory(sessions, slot, ex?.incrementKg ?? 2.5,
           bodyweight: ex?.bodyweight ?? false),
     ));

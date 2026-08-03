@@ -39,6 +39,10 @@ class WorkoutSet {
 
   bool get isWarmup => type == SetType.warmup;
 
+  /// Mirrors [SetEntry.countsFor1RM]: drop sets are volume-only and must not
+  /// feed est-1RM or PR records.
+  bool get countsFor1RM => type == SetType.normal || type == SetType.failure;
+
   factory WorkoutSet.fromMap(String id, Map<String, dynamic> m) => WorkoutSet(
         id: id,
         exerciseId: m['exercise_id'] as String? ?? '',

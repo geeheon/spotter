@@ -145,6 +145,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
   String? _supersetNextName(
       Workout? w, ProgramDay day, List<WorkoutSet> sets) {
     if (w == null || w.supersets.isEmpty || sets.isEmpty) return null;
+    // A warm-up on a supersetted slot is still ramp work — don't send the
+    // lifter to the partner (or mute the rest cue) mid-ramp.
+    if (sets.last.isWarmup) return null;
     final lastExId = sets.last.exerciseId;
     // Map the effective exercise id back to its program slot.
     String? slotId;
@@ -271,9 +274,12 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
         0, (a, s) => a + math.min(doneFor(s.exerciseId), s.sets));
     final allDone = day.slots.every(slotDone);
 
+    // The target working weight: the last WORKING set, never a warm-up —
+    // a logged 40 kg ramp set must not become the plate-math/TV headline.
     double? workingWeight;
-    if (exSets.isNotEmpty) {
-      workingWeight = exSets.last.weightKg;
+    final lastWorking = exSets.where((s) => !s.isWarmup).lastOrNull;
+    if (lastWorking != null) {
+      workingWeight = lastWorking.weightKg;
     } else if (sessions != null) {
       final rec = recommendFromHistory(
           sessions, currentSlot, currentEx?.incrementKg ?? 2.5,
@@ -284,8 +290,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     final cue = exerciseCues[currentExId];
     // Warm-up ramps now cover dumbbells and machines too, not just barbells.
     // Built once here so the plan isn't recomputed during layout.
+    // Shown until the first WORKING set: logging ramp sets mid-warm-up must
+    // not hide the rest of the ramp plan.
     Widget? warmupCard;
-    if (exSets.isEmpty && workingWeight != null) {
+    if (workingDone == 0 && workingWeight != null) {
       final plan = warmupFor(
         kind: _loadKind(currentEx),
         workingWeightKg: workingWeight,
@@ -781,7 +789,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
       ),
     );
     ctrl.dispose();
-    if (saved == null) return;
+    if (saved == null || !mounted) return;
     ref.read(dbProvider).saveExerciseNote(exerciseId, saved);
   }
 
@@ -1078,7 +1086,12 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     final reps = slot.repLow == slot.repHigh
         ? '${slot.repLow}'
         : '${slot.repLow}–${slot.repHigh}';
-    final coach = _coachLine ?? exerciseCues[ex?.id];
+    // Same segregation as the normal layout: a closing line from the previous
+    // exercise must not sit under the new exercise's name as if it were an
+    // instruction for it.
+    final coach = (_coachForExercise == slot.exerciseId ? _coachLine : null) ??
+        exerciseCues[ex?.id];
+    final workingDone = exSets.where((s) => !s.isWarmup).length;
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
@@ -1118,7 +1131,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'SET ${exSets.length + 1} OF ${slot.sets}  ·  AIM $reps REPS',
+                  'SET ${math.min(workingDone + 1, slot.sets)} OF ${slot.sets}  ·  AIM $reps REPS',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall?.copyWith(
                       color: theme.colorScheme.primary,
@@ -1143,7 +1156,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
                 ],
               ],
               const Spacer(),
-              if (allSets.isNotEmpty && !allDone) _tvRest(theme, allSets, goal),
+              if (allSets.isNotEmpty && !allDone)
+                _tvRest(theme, allSets, goal,
+                    supersetNext: _supersetNextName(_workout, day, allSets)),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -1185,8 +1200,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     );
   }
 
-  Widget _tvRest(ThemeData theme, List<WorkoutSet> allSets, Goal goal) {
-    final info = _restInfo(theme, allSets, goal);
+  Widget _tvRest(ThemeData theme, List<WorkoutSet> allSets, Goal goal,
+      {String? supersetNext}) {
+    final info = _restInfo(theme, allSets, goal, supersetNext: supersetNext);
     return Column(
       children: [
         Text(info.headline,
@@ -1442,9 +1458,12 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
         ref.read(setsProvider(widget.workoutId)).value ?? const <WorkoutSet>[];
     final exSets = allSets.where((s) => s.exerciseId == exId).toList();
 
+    // Prefill from the last WORKING set — after a 40 kg warm-up the next
+    // sheet should still open on the working weight.
+    final lastWorking = exSets.where((s) => !s.isWarmup).lastOrNull;
     double initialWeight;
-    if (exSets.isNotEmpty) {
-      initialWeight = exSets.last.weightKg;
+    if (lastWorking != null) {
+      initialWeight = lastWorking.weightKg;
     } else if (sessions != null) {
       final rec = recommendFromHistory(sessions, slot, ex?.incrementKg ?? 2.5,
           bodyweight: ex?.bodyweight ?? false, exerciseId: exId);
@@ -1454,7 +1473,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     } else {
       initialWeight = ex?.bodyweight == true ? 0 : 20;
     }
-    final initialReps = exSets.isNotEmpty ? exSets.last.reps : slot.repHigh;
+    final initialReps = lastWorking?.reps ?? slot.repHigh;
 
     final started = DateTime.now();
     final result = await showLogSetSheet(
@@ -1506,17 +1525,16 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     final allSets =
         ref.read(setsProvider(widget.workoutId)).value ?? const <WorkoutSet>[];
     final exSets = allSets.where((s) => s.exerciseId == exId).toList();
-    final fallbackWeight = exSets.isNotEmpty
-        ? exSets.last.weightKg
-        : (ex?.bodyweight == true ? 0.0 : 20.0);
+    final lastWorking = exSets.where((s) => !s.isWarmup).lastOrNull;
+    final fallbackWeight =
+        lastWorking?.weightKg ?? (ex?.bodyweight == true ? 0.0 : 20.0);
 
     final started = DateTime.now();
     final result = await showLogSetSheet(
       context,
       exerciseName: ex?.name ?? exId,
       initialWeight: parsed.weightKg ?? fallbackWeight,
-      initialReps:
-          parsed.reps ?? (exSets.isNotEmpty ? exSets.last.reps : slot.repHigh),
+      initialReps: parsed.reps ?? lastWorking?.reps ?? slot.repHigh,
       increment: ex?.incrementKg ?? 2.5,
       bodyweight: ex?.bodyweight ?? false,
       cardio: ex?.cardio ?? false,
@@ -1551,6 +1569,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     if (pr != null && pr.est1RM > prior) prior = pr.est1RM;
     var priorReps = pr?.bestReps ?? 0;
     for (final s in exSets) {
+      if (!s.countsFor1RM) continue; // same rule as the stored records
       final e = epley1RM(s.weightKg, s.reps);
       if (e > prior) prior = e;
       if (s.weightKg == 0 && s.reps > priorReps) priorReps = s.reps;
@@ -1614,22 +1633,25 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     // flow drives itself.
     final w = _workout;
     final partner = w?.supersetPartner(slot.exerciseId);
-    if (mounted && w != null && partner != null) {
-      final program = ref.read(programProvider).value;
-      final day = program?.dayById(widget.dayId);
-      final pSlot =
-          day?.slots.where((s) => s.exerciseId == partner).firstOrNull;
-      if (pSlot != null && !w.skipped.contains(partner)) {
-        final pExId = w.effectiveExerciseId(partner);
-        final pDone = allSets
-            .where((x) => x.exerciseId == pExId && !x.isWarmup)
-            .length;
-        if (pDone < pSlot.sets) {
-          setState(() => _currentExerciseId = partner);
-        } else if (_currentExerciseId == slot.exerciseId &&
-            workingLogged >= slot.sets) {
-          setState(() => _currentExerciseId = null);
-        }
+    final program = ref.read(programProvider).value;
+    final day = program?.dayById(widget.dayId);
+    final pSlot = partner == null
+        ? null
+        : day?.slots.where((s) => s.exerciseId == partner).firstOrNull;
+    // A skipped (or program-regen-orphaned) partner must not leave the pair
+    // in limbo: fall through to the normal completion path instead.
+    final partnerLive =
+        w != null && pSlot != null && !w.skipped.contains(partner);
+    if (mounted && partnerLive) {
+      final pExId = w.effectiveExerciseId(partner!);
+      final pDone = allSets
+          .where((x) => x.exerciseId == pExId && !x.isWarmup)
+          .length;
+      if (pDone < pSlot.sets) {
+        setState(() => _currentExerciseId = partner);
+      } else if (_currentExerciseId == slot.exerciseId &&
+          workingLogged >= slot.sets) {
+        setState(() => _currentExerciseId = null);
       }
     } else if (mounted &&
         _currentExerciseId == slot.exerciseId &&
@@ -1662,10 +1684,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
       risingRpeAtLoad: ctx.risingRpe,
       bodyweight: ex?.bodyweight ?? false,
     );
+    // Working sets only: counting warm-ups would announce "that's it, move
+    // on" with the real sets still to do (the engine call above filters
+    // internally, but setCue counts what it's given).
+    final working = exSets.where((e) => !e.isWarmup).toList();
     return setCue(
       exerciseName: ex?.name ?? exId,
-      repsDone: exSets.map((e) => e.reps).toList(),
-      rpeDone: exSets.map((e) => e.rpe).toList(),
+      repsDone: working.map((e) => e.reps).toList(),
+      rpeDone: working.map((e) => e.rpe).toList(),
       repLow: slot.repLow,
       repHigh: slot.repHigh,
       setsTarget: slot.sets,
@@ -1710,13 +1736,16 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
       risingRpeAtLoad: ctx.risingRpe,
       bodyweight: ex?.bodyweight ?? false,
     );
-    final setsText = exSets
+    // Warm-ups stay out of the prompt: they'd inflate "set N of M" and give
+    // DeepSeek ramp sets to coach on.
+    final working = exSets.where((x) => !x.isWarmup).toList();
+    final setsText = working
         .map((x) =>
             '${x.reps}@${fmtKg(x.weightKg)}kg${x.rpe != null ? " rpe ${fmtKg(x.rpe!)}" : ""}')
         .join(', ');
     final situation =
         '${ex?.name ?? exId}, target ${slot.repLow}-${slot.repHigh} reps, '
-        'set ${exSets.length} of ${slot.sets}. Sets so far: $setsText. '
+        'set ${working.length} of ${slot.sets}. Sets so far: $setsText. '
         '${isPr ? "That last set was an all-time personal best. " : ""}'
         'Next-session call: ${s.progression.rationale} Rest: ${s.rest.message}';
     try {
@@ -1788,10 +1817,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
       bodyweightKg: profile?.weightKg,
     );
 
-    // Cool-down: stretches matched to what this session actually trained.
+    // Cool-down: stretches matched to what this session actually trained —
+    // hard sets only, so warm-ups and cardio don't reorder the priorities.
     final setsPerMuscle = <String, int>{};
     for (final s in allSets) {
-      final m = exMap[s.exerciseId]?.primaryMuscle ?? '';
+      if (s.isWarmup) continue;
+      final sEx = exMap[s.exerciseId];
+      if (sEx == null || sEx.cardio) continue;
+      final m = sEx.primaryMuscle;
       if (m.isEmpty) continue;
       setsPerMuscle[m] = (setsPerMuscle[m] ?? 0) + 1;
     }
@@ -2062,7 +2095,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     var best = floor;
     for (final sess in sessions) {
       for (final s in sess.setsFor(exerciseId)) {
-        if (s.isWarmup) continue;
+        if (!s.countsFor1RM) continue;
         if (s.weightKg == 0 && s.reps > best) best = s.reps;
       }
     }
@@ -2093,7 +2126,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
       var bestR = 0;
       var bestReps = 0;
       for (final s in sets) {
-        if (s.isWarmup) continue; // ramp work isn't a record
+        if (!s.countsFor1RM) continue; // ramp/drop work isn't a record
         final e = epley1RM(s.weightKg, s.reps);
         if (e > bestEst) {
           bestEst = e;

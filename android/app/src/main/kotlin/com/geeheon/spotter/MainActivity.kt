@@ -17,13 +17,16 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.Locale
 
-class MainActivity : FlutterActivity() {
+// FlutterFragmentActivity, not FlutterActivity: the health plugin casts the
+// host to ComponentActivity on attach, and plain FlutterActivity isn't one —
+// the app would crash on every launch.
+class MainActivity : FlutterFragmentActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var audioManager: AudioManager? = null
@@ -132,13 +135,19 @@ class MainActivity : FlutterActivity() {
                             requestAudioFocus()
                             // QUEUE_FLUSH: a newer cue always replaces an older
                             // one — stale coaching mid-set is worse than none.
-                            tts?.speak(
+                            val queued = tts?.speak(
                                 text,
                                 TextToSpeech.QUEUE_FLUSH,
                                 null,
                                 "spotter-${++utteranceSeq}"
                             )
-                            result.success(true)
+                            if (queued != TextToSpeech.SUCCESS) {
+                                // No utterance callback will ever fire for a
+                                // rejected line, so the ducked music would stay
+                                // quiet until the next successful speak.
+                                abandonAudioFocus()
+                            }
+                            result.success(queued == TextToSpeech.SUCCESS)
                         }
                     }
                     "stop" -> {
@@ -245,12 +254,17 @@ class MainActivity : FlutterActivity() {
             nm.notify(
                 REST_NOTIFICATION_ID,
                 NotificationCompat.Builder(this, REST_CHANNEL_ID)
-                    .setSmallIcon(R.mipmap.ic_launcher)
+                    // The white dumbbell vector — an adaptive mipmap here
+                    // renders as a blank square in the status bar.
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(title)
                     .setContentText(body)
                     .setAutoCancel(true)
                     .setContentIntent(open)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    // The ToneGenerator chime already sounded — a channel sound
+                    // on top would double up.
+                    .setSilent(true)
                     .build()
             )
         } catch (_: SecurityException) {

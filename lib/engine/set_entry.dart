@@ -21,4 +21,9 @@ class SetEntry {
   });
 
   bool get isWarmup => type == SetType.warmup;
+
+  /// Drop sets are volume-only: Epley rescales their high reps into an
+  /// estimated 1RM that can beat the real top set (70 kg × 25 "beats"
+  /// 100 kg × 5), so they must never feed records or best-1RM figures.
+  bool get countsFor1RM => type == SetType.normal || type == SetType.failure;
 }

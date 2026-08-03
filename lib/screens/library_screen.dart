@@ -196,7 +196,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// id and heals if the exercise is re-added (ids derive from the name), but
   /// a program slot would break — those stay until the program drops them.
   void _remove(Exercise mine) {
-    final program = ref.read(programProvider).value;
+    // While the program stream is still loading, "not found" and "not loaded
+    // yet" look identical — block rather than let a fast tap after cold start
+    // delete a programmed exercise.
+    final programAsync = ref.read(programProvider);
+    if (!programAsync.hasValue) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Still loading your program — try again in a moment.')));
+      return;
+    }
+    final program = programAsync.value;
     final inProgram = program?.days
             .any((d) => d.slots.any((s) => s.exerciseId == mine.id)) ??
         false;
@@ -205,6 +214,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           content: Text(
               '${mine.name} is in your current program — swap it out of the '
               'program first.')));
+      return;
+    }
+    // An unfinished workout may have swapped a slot to this exercise — its
+    // sets are logging under this id right now.
+    final swappedIn = (ref.read(workoutsProvider).value ?? const <Workout>[])
+        .any((w) => !w.isFinished && w.swaps.containsValue(mine.id));
+    if (swappedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${mine.name} is being trained in an open workout — '
+              'finish or discard it first.')));
       return;
     }
     ref.read(dbProvider).exercises.doc(mine.id).delete();

@@ -29,15 +29,22 @@ Future<void> main() async {
   const storage = FlutterSecureStorage();
   final pinnedUid = await storage.read(key: 'active_uid');
 
-  // Always establish auth (signInAnonymously returns the existing anonymous
-  // user when one is already signed in), so Firestore requests are never sent
-  // before the persisted session is restored.
+  // Wait for the persisted session to restore before deciding to sign in:
+  // signInAnonymously() signs OUT any existing non-anonymous user, so calling
+  // it unconditionally would undo "Secure your account" (email linking) on the
+  // very next launch and strand the lifter on a fresh uid the Firestore rules
+  // reject for the pinned namespace.
   String uid;
   try {
-    final cred = await FirebaseAuth.instance
-        .signInAnonymously()
+    var user = await FirebaseAuth.instance
+        .authStateChanges()
+        .first
         .timeout(const Duration(seconds: 8));
-    uid = cred.user?.uid ?? await _localUid();
+    user ??= (await FirebaseAuth.instance
+            .signInAnonymously()
+            .timeout(const Duration(seconds: 8)))
+        .user;
+    uid = user?.uid ?? await _localUid();
   } catch (_) {
     uid = FirebaseAuth.instance.currentUser?.uid ?? await _localUid();
   }

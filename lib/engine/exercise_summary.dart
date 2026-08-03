@@ -67,8 +67,11 @@ ExerciseSessionSummary summarizeExercise({
       .map((s) => s.reps)
       .toList();
 
-  final restPeriods = restPeriodsFromSets(working);
-  final setDurations = setDurationsFromSets(working);
+  // Drop sets follow their parent set within seconds by design — leaving them
+  // in would drag the average down and flag a well-paced session as rushing.
+  final paced = working.where((s) => s.type != SetType.drop).toList();
+  final restPeriods = restPeriodsFromSets(paced);
+  final setDurations = setDurationsFromSets(paced);
 
   return ExerciseSessionSummary(
     workingWeightKg: workingWeight,

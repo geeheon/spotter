@@ -795,9 +795,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     for (var i = 1; i < weeks.length; i++) {
       double avg(DateTime w) =>
           byWeek[w]!.reduce((a, b) => a + b) / byWeek[w]!.length;
+      // Consecutive *recorded* weeks can be more than one calendar week
+      // apart; the raw difference over a 3-week gap shown as "per week"
+      // would read as dangerously fast loss. Normalise by the gap.
+      // .round() so a DST-shortened week still counts as exactly one.
+      final gapWeeks =
+          (weeks[i].difference(weeks[i - 1]).inDays / 7).round().clamp(1, 999);
       out.add((
         weekStart: weeks[i],
-        delta: avg(weeks[i]) - avg(weeks[i - 1]),
+        delta: (avg(weeks[i]) - avg(weeks[i - 1])) / gapWeeks,
       ));
     }
     return out.length > 8 ? out.sublist(out.length - 8) : out;
@@ -964,17 +970,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           session: s,
           exMap: exMap,
           dayName: dayName,
+          bodyweightKg: _bodyweightKg,
           onDelete: () async {
             final db = ref.read(dbProvider);
             await db.deleteWorkout(s.workout.id);
             // PRs only ratchet upward on finish — rebuild from what's left
             // so a best set from the deleted session doesn't live on.
             await db.rebuildPrs();
+            if (!mounted) return;
             ref.invalidate(recentSessionsProvider);
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Session deleted')));
-            }
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Session deleted')));
           },
         ),
       ),

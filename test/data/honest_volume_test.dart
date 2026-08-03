@@ -59,6 +59,23 @@ void main() {
     test('warm-ups move nothing', () {
       expect(setVolumeKg(set('bench', 10, 20, type: SetType.warmup), bench, 63), 0);
     });
+
+    test('assisted movements subtract the assistance, never add it', () {
+      const pullups = Exercise(
+          id: 'pullups',
+          name: 'Pull-ups',
+          primaryMuscle: 'Back',
+          repRangeLow: 5,
+          repRangeHigh: 8,
+          loadType: LoadType.assisted,
+          bodyweight: true);
+      // 63 kg lifter with 20 kg of assistance moves 43 kg per rep — the old
+      // code credited 83 kg, rewarding MORE assistance with MORE volume.
+      expect(setVolumeKg(set('pullups', 8, 20), pullups, 63), (63 - 20) * 8);
+      // Assistance beyond bodyweight (or unknown bodyweight) credits nothing.
+      expect(setVolumeKg(set('pullups', 8, 70), pullups, 63), 0);
+      expect(setVolumeKg(set('pullups', 8, 20), pullups, null), 0);
+    });
   });
 
   test('honestSessionVolume sums across mixed exercises', () {

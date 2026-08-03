@@ -13,6 +13,7 @@ Future<void> showSessionDetailSheet(
   required SessionData session,
   required Map<String, Exercise> exMap,
   required String dayName,
+  double? bodyweightKg,
   Future<void> Function()? onDelete,
 }) {
   return showModalBottomSheet<void>(
@@ -20,7 +21,11 @@ Future<void> showSessionDetailSheet(
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => _SessionDetailSheet(
-        session: session, exMap: exMap, dayName: dayName, onDelete: onDelete),
+        session: session,
+        exMap: exMap,
+        dayName: dayName,
+        bodyweightKg: bodyweightKg,
+        onDelete: onDelete),
   );
 }
 
@@ -28,12 +33,14 @@ class _SessionDetailSheet extends StatelessWidget {
   final SessionData session;
   final Map<String, Exercise> exMap;
   final String dayName;
+  final double? bodyweightKg;
   final Future<void> Function()? onDelete;
 
   const _SessionDetailSheet({
     required this.session,
     required this.exMap,
     required this.dayName,
+    this.bodyweightKg,
     this.onDelete,
   });
 
@@ -57,8 +64,11 @@ class _SessionDetailSheet extends StatelessWidget {
       ),
     );
     if (go != true || !context.mounted) return;
+    // Close the sheet before the work, not after: the rebuild reads every
+    // workout's sets, and holding the sheet open with no spinner while that
+    // runs invites taps on a dying widget.
+    Navigator.of(context).pop();
     await onDelete!();
-    if (context.mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -67,7 +77,9 @@ class _SessionDetailSheet extends StatelessWidget {
     final muted = theme.textTheme.bodySmall
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final w = session.workout;
-    final volume = honestSessionVolume(session.sets, exMap, null).round();
+    // Same bodyweight credit as the list tile outside — the two must agree.
+    final volume =
+        honestSessionVolume(session.sets, exMap, bodyweightKg).round();
     Duration? duration;
     if (w.startedAt != null && w.endedAt != null) {
       duration = w.endedAt!.difference(w.startedAt!);

@@ -79,9 +79,12 @@ WorkoutSummaryData buildWorkoutSummary({
   // Keep slot order; append any exercises logged outside the plan. A
   // LinkedHashSet keeps insertion order while guaranteeing each exercise is
   // summarised (and its PR reported) exactly once.
+  // Sets log under the EFFECTIVE exercise id, so slot order must be resolved
+  // through any swap or a swapped slot loses its place in the plan.
   final order = <String>{
     for (final s in day.slots)
-      if (sets.any((x) => x.exerciseId == s.exerciseId)) s.exerciseId,
+      if (sets.any((x) => x.exerciseId == effOf(s.exerciseId)))
+        effOf(s.exerciseId),
     for (final s in sets) s.exerciseId,
   };
 
@@ -97,9 +100,23 @@ WorkoutSummaryData buildWorkoutSummary({
     }
     final name = exMap[exId]?.name ?? exId;
 
-    WorkoutSet best = exSets.first;
+    // Cardio has no top set — its number is minutes on the clock, not
+    // "0 reps" (weight and reps are stored as 0).
+    if (exMap[exId]?.cardio ?? false) {
+      final secs =
+          exSets.fold<int>(0, (a, s) => a + (s.durationSec ?? 0));
+      lines.add(SummaryExerciseLine(
+          name: name, topSet: '${(secs / 60).round()} min', vsLast: null));
+      continue;
+    }
+
+    // Best set by est 1RM over record-eligible sets only — a 25-rep drop set
+    // Epley-inflates past the real top set and would headline the summary.
+    final eligible = exSets.where((s) => s.countsFor1RM).toList();
+    final pool = eligible.isEmpty ? exSets : eligible;
+    WorkoutSet best = pool.first;
     var bestEst = 0.0;
-    for (final s in exSets) {
+    for (final s in pool) {
       final e = epley1RM(s.weightKg, s.reps);
       if (e > bestEst || (bestEst == 0 && s.reps > best.reps)) {
         best = s;
@@ -112,7 +129,8 @@ WorkoutSummaryData buildWorkoutSummary({
         zeroLoad ? '${best.reps} reps' : '${fmtKg(best.weightKg)} kg × ${best.reps}';
 
     String? vsLast;
-    final slot = day.slots.where((s) => s.exerciseId == exId).firstOrNull;
+    final slot =
+        day.slots.where((s) => effOf(s.exerciseId) == exId).firstOrNull;
     final last =
         lastPerformanceFor(sessions, exId, slot?.repLow ?? 1);
     if (last != null && !zeroLoad) {
@@ -137,6 +155,7 @@ WorkoutSummaryData buildWorkoutSummary({
       var priorReps = pr?.bestReps ?? 0;
       for (final sess in sessions) {
         for (final s in sess.setsFor(exId)) {
+          if (!s.countsFor1RM) continue;
           if (s.weightKg == 0 && s.reps > priorReps) priorReps = s.reps;
         }
       }

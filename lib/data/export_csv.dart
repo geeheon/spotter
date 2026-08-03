@@ -23,14 +23,18 @@ String workoutHistoryCsv(
         '${w.date.day.toString().padLeft(2, '0')}';
     final dayName =
         program?.dayById(w.programDayId)?.name ?? w.programDayId;
-    var setNo = 0;
+    // Set numbers restart per exercise (the Strong/Hevy convention) — a
+    // running per-workout counter would label the second exercise's first
+    // set "4" and interleave numbers across a superset.
+    final setNo = <String, int>{};
     for (final st in s.sets) {
-      setNo++;
+      final n = (setNo[st.exerciseId] ?? 0) + 1;
+      setNo[st.exerciseId] = n;
       b.writeln([
         date,
         _csv(dayName),
         _csv(exMap[st.exerciseId]?.name ?? st.exerciseId),
-        '$setNo',
+        '$n',
         st.type.name,
         '${st.reps}',
         _num(st.weightKg),
@@ -46,7 +50,7 @@ String workoutHistoryCsv(
 /// RFC-4180 escaping: quote when the value contains a comma, quote or
 /// newline; double any embedded quotes.
 String _csv(String v) {
-  if (v.contains(',') || v.contains('"') || v.contains('\n')) {
+  if (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r')) {
     return '"${v.replaceAll('"', '""')}"';
   }
   return v;

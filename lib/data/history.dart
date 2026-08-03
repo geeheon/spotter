@@ -82,6 +82,13 @@ List<SetEntry> toEntries(List<WorkoutSet> sets) => sets
 /// nothing (for volume purposes).
 double setVolumeKg(WorkoutSet s, Exercise? ex, double? bodyweightKg) {
   if (s.isWarmup || (ex?.cardio ?? false)) return 0;
+  // Assisted movements log the assistance weight — the machine carries that
+  // much of the lifter — so the load moved is bodyweight MINUS the logged
+  // figure. Adding it would credit more volume for more assistance.
+  if (ex?.loadType == LoadType.assisted) {
+    final moved = (bodyweightKg ?? 0) - s.weightKg;
+    return moved > 0 ? moved * s.reps : 0;
+  }
   return effectiveLoad(s.weightKg,
           doubled: ex?.loadType == LoadType.dumbbell,
           bodyweightKg: (ex?.bodyweight ?? false) ? (bodyweightKg ?? 0) : 0) *
@@ -178,7 +185,7 @@ List<PersonalBest> personalBests(
 
   for (final s in sessions) {
     for (final st in s.sets) {
-      if (st.isWarmup) continue; // ramp work isn't a record
+      if (!st.countsFor1RM) continue; // ramp/drop work isn't a record
       final e1 = epley1RM(st.weightKg, st.reps);
       if (e1 > 0) {
         offerWeighted(st.exerciseId, e1, st.weightKg, st.reps, s.workout.date);
@@ -217,7 +224,7 @@ List<PersonalBest> personalBests(
   ({double est1RM, double weightKg, int reps, DateTime date})? best;
   for (final s in sessions) {
     for (final st in s.sets) {
-      if (st.exerciseId != exerciseId || st.isWarmup) continue;
+      if (st.exerciseId != exerciseId || !st.countsFor1RM) continue;
       final e = epley1RM(st.weightKg, st.reps);
       if (e <= 0) continue;
       if (best == null || e > best.est1RM) {
@@ -241,7 +248,7 @@ double priorBestEst1RM(List<SessionData> sessions, String exerciseId,
   for (final s in sessions) {
     if (s.workout.id == excludeWorkoutId) continue;
     for (final st in s.sets) {
-      if (st.exerciseId != exerciseId || st.isWarmup) continue;
+      if (st.exerciseId != exerciseId || !st.countsFor1RM) continue;
       final e = epley1RM(st.weightKg, st.reps);
       if (e > best) best = e;
     }
@@ -261,7 +268,9 @@ int sessionsThisWeek(List<SessionData> sessions, DateTime now) {
 LastPerformance? lastPerformanceFor(
     List<SessionData> sessions, String exerciseId, int repLow) {
   for (final sess in sessions) {
-    if (sess.setsFor(exerciseId).isEmpty) continue;
+    // A warm-up-only appearance (ramped up, then bailed) isn't a performance —
+    // it would shadow the last real session with "0 kg, no reps".
+    if (!sess.setsFor(exerciseId).any((s) => !s.isWarmup)) continue;
     return _perfFor(sess, exerciseId, repLow);
   }
   return null;
@@ -278,7 +287,9 @@ ProgressionResult recommendFromHistory(
   final exId = exerciseId ?? slot.exerciseId;
   final perf = <LastPerformance>[];
   for (final sess in sessions) {
-    if (sess.setsFor(exId).isEmpty) continue;
+    // Same warm-up-only guard as lastPerformanceFor: an aborted ramp must not
+    // become the "previous session" the progression call reasons from.
+    if (!sess.setsFor(exId).any((s) => !s.isWarmup)) continue;
     perf.add(_perfFor(sess, exId, slot.repLow));
     if (perf.length >= 2) break;
   }
@@ -342,7 +353,11 @@ Map<String, int> setsPerMuscleThisWeek(
     if (s.workout.date.isBefore(cutoff)) continue;
     for (final st in s.sets) {
       if (st.isWarmup) continue;
-      final muscle = exMap[st.exerciseId]?.primaryMuscle ?? '';
+      final ex = exMap[st.exerciseId];
+      // Cardio "sets" aren't hard sets — 20 min of cycling must not read as
+      // a quad set (weightedSetsPerMuscle already excludes cardio).
+      if (ex == null || ex.cardio) continue;
+      final muscle = ex.primaryMuscle;
       if (muscle.isEmpty) continue;
       out[muscle] = (out[muscle] ?? 0) + 1;
     }
@@ -424,7 +439,9 @@ List<String> neglectedMuscles(
     }
     for (final st in s.sets) {
       if (st.isWarmup) continue;
-      final muscle = exMap[st.exerciseId]?.primaryMuscle ?? '';
+      final ex = exMap[st.exerciseId];
+      if (ex == null || ex.cardio) continue; // match setsPerMuscleThisWeek
+      final muscle = ex.primaryMuscle;
       if (muscle.isEmpty) continue;
       earlier[muscle] = (earlier[muscle] ?? 0) + 1;
     }

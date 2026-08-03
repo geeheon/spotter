@@ -62,20 +62,30 @@ class _CooldownSheetState extends State<_CooldownSheet> {
     }
     HapticFeedback.mediumImpact();
     if (_isLast) {
+      // Cancel before popping: dispose only runs after the exit animation,
+      // and one more tick during it would pop the summary sheet underneath.
+      _timer?.cancel();
+      _timer = null;
       Navigator.of(context).pop();
     } else {
-      _next();
+      // Auto-advance keeps the countdown RUNNING — the lifter is mid-stretch
+      // with their hands occupied; landing paused would defeat the flow.
+      setState(() {
+        _index++;
+        _remaining = cooldownHoldSeconds;
+      });
     }
   }
 
   void _next() {
-    _timer?.cancel();
     if (_isLast) {
+      _timer?.cancel();
+      _timer = null;
       Navigator.of(context).pop();
       return;
     }
+    // Manual skip keeps the current run/pause state.
     setState(() {
-      _timer = null;
       _index++;
       _remaining = cooldownHoldSeconds;
     });

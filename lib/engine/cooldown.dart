@@ -33,7 +33,12 @@ enum StretchRegion {
 /// not also count as plain "back", "Biceps Femoris" is a hamstring rather
 /// than an arm, "Side delts"/"lateral" must not hit the `lat` rule.
 final _rules = <(RegExp, List<StretchRegion>)>[
-  (RegExp(r'lower back|erector|spinae|lumbar'), [StretchRegion.lowerBack]),
+  // "lumborum" catches Quadratus Lumborum, which would otherwise substring-
+  // match the quad rule below.
+  (
+    RegExp(r'lower back|erector|spinae|lumbar|lumborum'),
+    [StretchRegion.lowerBack]
+  ),
   (
     RegExp(r'posterior chain'),
     [StretchRegion.hamstrings, StretchRegion.glutes, StretchRegion.lowerBack]
@@ -42,7 +47,7 @@ final _rules = <(RegExp, List<StretchRegion>)>[
     RegExp(r'biceps femoris|hamstring|semitendinosus|semimembranosus'),
     [StretchRegion.hamstrings]
   ),
-  (RegExp(r'quad|vastus|rectus femoris'), [StretchRegion.quads]),
+  (RegExp(r'quad(?!ratus)|vastus|rectus femoris'), [StretchRegion.quads]),
   (RegExp(r'glute|piriformis'), [StretchRegion.glutes]),
   (RegExp(r'\bcalf\b|calves|gastrocnemius|soleus'), [StretchRegion.calves]),
   (RegExp(r'adductor|inner thigh|gracilis'), [StretchRegion.adductors]),

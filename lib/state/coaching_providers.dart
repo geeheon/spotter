@@ -28,6 +28,8 @@ final weeklyReportDataProvider = Provider<WeeklyReportData?>((ref) {
   final sessions = ref.watch(recentSessionsProvider).value;
   if (sessions == null) return null;
   final exMap = ref.watch(exerciseMapProvider);
-  final goal = ref.watch(profileProvider).value?.goal ?? Goal.both;
-  return buildWeeklyReportData(sessions, exMap, goal, now: DateTime.now());
+  final profile = ref.watch(profileProvider).value;
+  final goal = profile?.goal ?? Goal.both;
+  return buildWeeklyReportData(sessions, exMap, goal,
+      now: DateTime.now(), bodyweightKg: profile?.weightKg);
 });

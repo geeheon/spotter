@@ -31,9 +31,10 @@ double sessionVolume(List<SetEntry> sets,
                     doubled: doubled, bodyweightKg: bodyweightKg) *
                 s.reps);
 
-/// Best estimated 1RM across the given sets, ignoring warm-ups.
+/// Best estimated 1RM across the given sets. Warm-ups and drop sets are
+/// excluded — Epley rescales a high-rep drop set above the real top set.
 double bestEst1RM(List<SetEntry> sets) {
-  final working = sets.where((s) => !s.isWarmup).toList();
+  final working = sets.where((s) => s.countsFor1RM).toList();
   return working.isEmpty
       ? 0
       : working.map((s) => epley1RM(s.weightKg, s.reps)).reduce(math.max);

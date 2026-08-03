@@ -145,7 +145,7 @@ class Db {
       var bestR = 0, bestReps = 0;
       DateTime? estDate, repsDate;
       for (final s in sets) {
-        if (s.isWarmup) continue; // ramp work isn't a record
+        if (!s.countsFor1RM) continue; // ramp/drop work isn't a record
         final e = epley1RM(s.weightKg, s.reps);
         if (e > bestEst) {
           bestEst = e;
@@ -158,6 +158,9 @@ class Db {
           repsDate = s.loggedAt;
         }
       }
+      // Nothing record-worthy (cardio, warm-up-only) → no doc; writing a
+      // zeroed record would just litter the collection.
+      if (bestEst <= 0 && bestReps <= 0) return;
       kept.add(exId);
       // Full overwrite, not merge — stale bests are exactly what we're here
       // to remove.
@@ -176,7 +179,10 @@ class Db {
     for (final d in existing.docs) {
       if (!kept.contains(d.id)) batch.delete(d.reference);
     }
-    await batch.commit();
+    // Fire-and-forget like every other write: commit() only completes on
+    // server ack, so awaiting it would hang the delete flow offline. The
+    // local cache applies the batch instantly.
+    batch.commit();
   }
 
   void setSkipped(String workoutId, List<String> skipped) {
