@@ -71,7 +71,6 @@ const exerciseGuides = <String, ExerciseGuide>{
     ],
     breathing:
         'Inhale and brace at the top, hold through the descent and the drive, exhale at lockout.',
-    animation: 'assets/library/animations/021-squats.json',
   ),
   'seated_row': ExerciseGuide(
     primary: ['back'],

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lottie/lottie.dart';
 
+import '../data/exercise_figures.dart';
 import '../data/exercise_guides.dart';
 import '../data/exercise_library.dart';
 import '../models/models.dart';
+import 'exercise_figure.dart';
 
 /// "How to do it" sheet for an exercise: animated figure (when one exists),
 /// muscle diagram, steps, form tips, common mistakes and breathing.
@@ -126,15 +128,23 @@ class _InfoBody extends ConsumerWidget {
             ),
           )
         else
-          ..._sections(theme, info),
+          ..._sections(theme, info, exerciseFigures[exercise.id]),
       ],
     );
   }
 
-  List<Widget> _sections(ThemeData theme, _Info info) => [
+  List<Widget> _sections(ThemeData theme, _Info info, FigureSpec? figure) => [
         // The figures are drawn for a light canvas, so they sit on a white
-        // card in both themes.
-        if (info.animation != null)
+        // card in both themes. In-app line figures cover the gym lifts the
+        // library has no animation for.
+        if (figure != null)
+          _lightCard(
+            AspectRatio(
+              aspectRatio: 480 / 420,
+              child: ExerciseFigureView(figure),
+            ),
+          )
+        else if (info.animation != null)
           _lightCard(
             AspectRatio(
               aspectRatio: 480 / 420,
