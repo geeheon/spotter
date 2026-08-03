@@ -1,0 +1,61 @@
+# One-off (workflow_dispatch) helper: re-encodes the FitnessOnline exercise
+# clips for in-app bundling. The owner's laptop can't run 787 ffmpeg encodes
+# (hard-freezes under sustained CPU load), so a runner does it instead.
+#
+# Input: release `raw-media-tmp` asset raw_media.zip (videos/*.mp4 1080w tight
+# crops + photos/*.png 1000x1000 stills). Output: artifact `encoded-media` with
+# videos at 540w/CRF28/20fps (~60% smaller, indistinguishable at card size)
+# and 160px webp list thumbnails. The release is deleted once assets land in
+# the repo.
+name: Encode FitnessOnline media
+
+on:
+  workflow_dispatch:
+
+jobs:
+  encode:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg webp unzip
+
+      - name: Download raw media
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download raw-media-tmp --repo ${{ github.repository }} -p raw_media.zip
+          unzip -q raw_media.zip -d raw
+          echo "videos: $(ls raw/videos | wc -l), photos: $(ls raw/photos | wc -l)"
+
+      - name: Encode videos (540w, CRF 28, 20 fps, video stream only)
+        run: |
+          mkdir -p out/videos
+          ls raw/videos/*.mp4 | xargs -P "$(nproc)" -I{} sh -c '
+            f="{}"; b=$(basename "$f")
+            ffmpeg -v error -y -i "$f" -map 0:v:0 \
+              -vf "scale=540:-2,fps=20" -c:v libx264 -crf 28 -preset medium \
+              -pix_fmt yuv420p -movflags +faststart "out/videos/$b"'
+          echo "encoded: $(ls out/videos | wc -l), size: $(du -sh out/videos | cut -f1)"
+
+      - name: Thumbnails (160px webp from stills)
+        run: |
+          mkdir -p out/thumbs
+          ls raw/photos/*.png | xargs -P "$(nproc)" -I{} sh -c '
+            f="{}"; b=$(basename "$f" .png)
+            cwebp -quiet -q 80 -resize 160 0 "$f" -o "out/thumbs/$b.webp"'
+          echo "thumbs: $(ls out/thumbs | wc -l), size: $(du -sh out/thumbs | cut -f1)"
+
+      - name: Verify completeness
+        run: |
+          test "$(ls raw/videos | wc -l)" = "$(ls out/videos | wc -l)"
+          test "$(ls raw/photos | wc -l)" = "$(ls out/thumbs | wc -l)"
+
+      - name: Upload encoded media
+        uses: actions/upload-artifact@v4
+        with:
+          name: encoded-media
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
