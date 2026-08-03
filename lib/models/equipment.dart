@@ -27,14 +27,27 @@ class EquipmentItem {
 class Equipment {
   final List<EquipmentItem> items;
 
-  const Equipment({this.items = const []});
+  /// Names of gym-library equipment the owner has (matches itemvalue in
+  /// assets/gymlib/equipment.json). Empty = not configured yet, in which
+  /// case the exercise library shows everything.
+  final List<String> gymItems;
+
+  const Equipment({this.items = const [], this.gymItems = const []});
 
   factory Equipment.fromMap(Map<String, dynamic> m) => Equipment(
         items: ((m['items'] as List?) ?? [])
             .map((e) => EquipmentItem.fromMap(Map<String, dynamic>.from(e as Map)))
             .toList(),
+        gymItems:
+            ((m['gym_items'] as List?) ?? []).whereType<String>().toList(),
       );
 
-  Map<String, dynamic> toMap() =>
-      {'items': items.map((e) => e.toMap()).toList()};
+  Map<String, dynamic> toMap() => {
+        'items': items.map((e) => e.toMap()).toList(),
+        'gym_items': gymItems,
+      };
+
+  Equipment copyWith({List<EquipmentItem>? items, List<String>? gymItems}) =>
+      Equipment(
+          items: items ?? this.items, gymItems: gymItems ?? this.gymItems);
 }

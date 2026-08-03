@@ -8,7 +8,8 @@ import 'exercise_library.dart';
 /// assets/library/muscle-maps/ (abs, adductors, back, biceps, calves, chest,
 /// forearms, glutes, hamstrings, lower-back, neck, quadriceps, shoulders,
 /// traps, triceps). [animation] points at a library Lottie file only when the
-/// movement genuinely matches the figure.
+/// movement genuinely matches the figure; [gymId] links the exact gym-library
+/// entry whose anatomical figure illustrates the lift.
 class ExerciseGuide {
   final List<String> primary; // muscle-map keys, dark highlight
   final List<String> secondary; // muscle-map keys, light highlight
@@ -17,6 +18,7 @@ class ExerciseGuide {
   final List<LibraryMistake> mistakes;
   final String breathing;
   final String? animation; // full asset path
+  final int? gymId; // gym-library exercise id for the figure image
 
   const ExerciseGuide({
     required this.primary,
@@ -26,21 +28,26 @@ class ExerciseGuide {
     this.mistakes = const [],
     this.breathing = '',
     this.animation,
+    this.gymId,
   });
+
+  String? get gymImage =>
+      gymId == null ? null : 'assets/gymlib/images/$gymId.png';
 
   /// Same layer stack the library uses: grey body base, then one overlay per
   /// muscle, so the info sheet renders both sources identically.
   List<String> get muscleMapLayers => [
-        'assets/library/muscle-maps/body.webp',
+        'assets/library/muscle-maps/body.png',
         for (final m in primary)
-          'assets/library/muscle-maps/$m-primary.webp',
+          'assets/library/muscle-maps/$m-primary.png',
         for (final m in secondary)
-          'assets/library/muscle-maps/$m-secondary.webp',
+          'assets/library/muscle-maps/$m-secondary.png',
       ];
 }
 
 const exerciseGuides = <String, ExerciseGuide>{
   'squat': ExerciseGuide(
+    gymId: 10436,
     primary: ['quadriceps', 'glutes'],
     secondary: ['hamstrings', 'lower-back', 'abs'],
     steps: [
@@ -73,6 +80,7 @@ const exerciseGuides = <String, ExerciseGuide>{
         'Inhale and brace at the top, hold through the descent and the drive, exhale at lockout.',
   ),
   'seated_row': ExerciseGuide(
+    gymId: 10389,
     primary: ['back'],
     secondary: ['biceps', 'shoulders', 'forearms'],
     steps: [
@@ -98,6 +106,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you pull to the stomach, inhale on the return.',
   ),
   'leg_ext_curl': ExerciseGuide(
+    gymId: 10240,
     primary: ['quadriceps', 'hamstrings'],
     steps: [
       'Extensions: sit with the pad on the shins, knees lined up with the machine\'s pivot; straighten the legs fully and squeeze the quads at the top.',
@@ -122,6 +131,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you extend or curl, inhale on the way back.',
   ),
   'dips': ExerciseGuide(
+    gymId: 10174,
     primary: ['chest', 'triceps'],
     secondary: ['shoulders'],
     steps: [
@@ -151,6 +161,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Inhale on the way down, exhale as you press up.',
   ),
   'iso_bicep_curl': ExerciseGuide(
+    gymId: 10031,
     primary: ['biceps'],
     secondary: ['forearms'],
     steps: [
@@ -176,6 +187,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you curl up, inhale on the way down.',
   ),
   'roman_chair': ExerciseGuide(
+    gymId: 10015,
     primary: ['lower-back'],
     secondary: ['glutes', 'hamstrings'],
     steps: [
@@ -202,6 +214,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     animation: 'assets/library/animations/183-hyperextension.json',
   ),
   'bench_flat': ExerciseGuide(
+    gymId: 10079,
     primary: ['chest'],
     secondary: ['triceps', 'shoulders'],
     steps: [
@@ -234,6 +247,7 @@ const exerciseGuides = <String, ExerciseGuide>{
         'Inhale and brace at the top, hold through the descent, exhale as you press through the sticking point.',
   ),
   'lat_pulldown': ExerciseGuide(
+    gymId: 10305,
     primary: ['back'],
     secondary: ['biceps', 'forearms'],
     steps: [
@@ -259,6 +273,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you pull down, inhale on the way up.',
   ),
   'incline_db_press': ExerciseGuide(
+    gymId: 10095,
     primary: ['chest'],
     secondary: ['shoulders', 'triceps'],
     steps: [
@@ -284,6 +299,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Inhale on the descent, exhale as you press.',
   ),
   'cable_fly_mid': ExerciseGuide(
+    gymId: 10072,
     primary: ['chest'],
     secondary: ['shoulders'],
     steps: [
@@ -309,6 +325,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as the hands come together, inhale as they open.',
   ),
   'tricep_pulldown': ExerciseGuide(
+    gymId: 10335,
     primary: ['triceps'],
     steps: [
       'Stand tall at the high pulley, elbows pinned to your sides, forearms holding the attachment at chest height.',
@@ -333,6 +350,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you press down, inhale on the return.',
   ),
   'deadlift': ExerciseGuide(
+    gymId: 10147,
     primary: ['lower-back', 'glutes', 'hamstrings'],
     secondary: ['back', 'traps', 'forearms', 'quadriceps'],
     steps: [
@@ -365,6 +383,7 @@ const exerciseGuides = <String, ExerciseGuide>{
         'Big inhale and brace before the pull, hold through the rep, exhale at the top or after setting the bar down.',
   ),
   'pullups': ExerciseGuide(
+    gymId: 10329,
     primary: ['back'],
     secondary: ['biceps', 'forearms', 'shoulders'],
     steps: [
@@ -390,6 +409,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you pull up, inhale on the way down.',
   ),
   'db_row': ExerciseGuide(
+    gymId: 10395,
     primary: ['back'],
     secondary: ['biceps', 'shoulders', 'forearms'],
     steps: [
@@ -416,6 +436,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     animation: 'assets/library/animations/516-bent-over-dumbbell-rows-left.json',
   ),
   'decline_bench': ExerciseGuide(
+    gymId: 10087,
     primary: ['chest'],
     secondary: ['triceps'],
     steps: [
@@ -441,6 +462,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Inhale on the descent, exhale as you press.',
   ),
   'ab_tower_knee_raise': ExerciseGuide(
+    gymId: 10119,
     primary: ['abs'],
     secondary: ['forearms'],
     steps: [
@@ -466,6 +488,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as the knees come up, inhale on the way down.',
   ),
   'db_lateral_raise': ExerciseGuide(
+    gymId: 10233,
     primary: ['shoulders'],
     steps: [
       'Stand tall with a dumbbell at each side, slight bend in the elbows.',

@@ -1,0 +1,452 @@
+[
+ {
+  "itemid": 13,
+  "itemvalue": "dumbbell",
+  "itemtype": 1,
+  "namekey": "dumbbell",
+  "imgkey": "dumbbell",
+  "group": "Free Weights",
+  "popular": true,
+  "priority": 1
+ },
+ {
+  "itemid": 35,
+  "itemvalue": "Flat Bench",
+  "itemtype": 2,
+  "namekey": "flat_bench",
+  "imgkey": "flat",
+  "group": "Bar&Benches",
+  "subcategorykey": "bench",
+  "popular": true,
+  "priority": 4
+ },
+ {
+  "itemid": 24,
+  "itemvalue": "barbell",
+  "itemtype": 1,
+  "namekey": "barbell",
+  "imgkey": "barbell",
+  "group": "Free Weights",
+  "popular": true,
+  "priority": 0
+ },
+ {
+  "itemid": 42,
+  "itemvalue": "Dip Machine",
+  "itemtype": 2,
+  "namekey": "dip_machine",
+  "imgkey": "dip",
+  "group": "Bar&Benches",
+  "subcategorykey": "bar",
+  "popular": true,
+  "priority": 11
+ },
+ {
+  "itemid": 44,
+  "itemvalue": "Pull-up Bar",
+  "itemtype": 2,
+  "namekey": "pull_up_bar",
+  "imgkey": "pullup",
+  "group": "Bar&Benches",
+  "subcategorykey": "bar",
+  "popular": true,
+  "priority": 12
+ },
+ {
+  "itemid": 25,
+  "itemvalue": "Cable Machine",
+  "itemtype": 1,
+  "namekey": "cable_machine",
+  "imgkey": "cable",
+  "group": "Weight Machines",
+  "subcategorykey": "multifunctional",
+  "popular": true,
+  "priority": 2
+ },
+ {
+  "itemid": 47,
+  "itemvalue": "Smith Machine",
+  "itemtype": 1,
+  "namekey": "smith_machine",
+  "imgkey": "smith",
+  "group": "Weight Machines",
+  "subcategorykey": "multifunctional",
+  "popular": true,
+  "priority": 3
+ },
+ {
+  "itemid": 51,
+  "itemvalue": "Pec Deck Machine",
+  "itemtype": 1,
+  "namekey": "pec_deck_machine",
+  "imgkey": "pec",
+  "group": "Weight Machines",
+  "subcategorykey": "back_chest",
+  "popular": true,
+  "priority": 6
+ },
+ {
+  "itemid": 54,
+  "itemvalue": "Lat Machine",
+  "itemtype": 1,
+  "namekey": "lat_machine",
+  "imgkey": "lat",
+  "group": "Weight Machines",
+  "subcategorykey": "back_chest",
+  "popular": true,
+  "priority": 5
+ },
+ {
+  "itemid": 56,
+  "itemvalue": "Multi-Hip Machine",
+  "itemtype": 1,
+  "namekey": "multi_hip_machine",
+  "imgkey": "multihip",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg"
+ },
+ {
+  "itemid": 57,
+  "itemvalue": "Seated Hip Machine",
+  "itemtype": 1,
+  "namekey": "seated_hip_machine",
+  "imgkey": "seated_hip",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg",
+  "popular": true,
+  "priority": 10
+ },
+ {
+  "itemid": 27,
+  "itemvalue": "leg curl machine",
+  "itemtype": 1,
+  "namekey": "leg_curl_machine",
+  "group": "Weight Machines",
+  "imgkey": "leg_curl",
+  "subcategorykey": "hip_and_leg",
+  "popular": true,
+  "priority": 9
+ },
+ {
+  "itemid": 28,
+  "itemvalue": "leg press machine",
+  "itemtype": 1,
+  "namekey": "leg_press_machine",
+  "imgkey": "leg_press",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg",
+  "popular": true,
+  "priority": 7
+ },
+ {
+  "itemid": 29,
+  "itemvalue": "leg extension machine",
+  "itemtype": 1,
+  "namekey": "leg_extension_machine",
+  "imgkey": "leg_extension",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg",
+  "popular": true,
+  "priority": 8
+ },
+ {
+  "itemid": 33,
+  "itemvalue": "Kettlebell",
+  "itemtype": 1,
+  "namekey": "kettlebell",
+  "imgkey": "kettlebell",
+  "group": "Free Weights"
+ },
+ {
+  "itemid": 34,
+  "itemvalue": "Plate",
+  "itemtype": 1,
+  "namekey": "weight_plate",
+  "imgkey": "plate",
+  "group": "Free Weights"
+ },
+ {
+  "itemid": 36,
+  "itemvalue": "Decline Bench",
+  "itemtype": 2,
+  "namekey": "decline_bench",
+  "imgkey": "decline",
+  "group": "Bar&Benches",
+  "subcategorykey": "bench"
+ },
+ {
+  "itemid": 37,
+  "itemvalue": "Incline Bench",
+  "itemtype": 2,
+  "namekey": "incline_bench",
+  "imgkey": "incline",
+  "group": "Bar&Benches",
+  "subcategorykey": "bench",
+  "popular": true,
+  "priority": 14
+ },
+ {
+  "itemid": 38,
+  "itemvalue": "Preacher Bench",
+  "itemtype": 2,
+  "namekey": "preacher_bench",
+  "imgkey": "preacher_bench",
+  "group": "Bar&Benches",
+  "subcategorykey": "bench"
+ },
+ {
+  "itemid": 39,
+  "itemvalue": "Glute Ham Raise Bench",
+  "itemtype": 2,
+  "namekey": "glute_ham_raise_bench",
+  "imgkey": "glute",
+  "group": "Bar&Benches",
+  "subcategorykey": "bench",
+  "popular": true,
+  "priority": 16
+ },
+ {
+  "itemid": 40,
+  "itemvalue": "Hyperextension Bench",
+  "itemtype": 2,
+  "namekey": "hyperextension_bench",
+  "imgkey": "hyper",
+  "group": "Bar&Benches",
+  "subcategorykey": "bench",
+  "popular": true,
+  "priority": 15
+ },
+ {
+  "itemid": 41,
+  "itemvalue": "Captain's Chair",
+  "itemtype": 2,
+  "namekey": "captains_chair",
+  "imgkey": "captain",
+  "group": "Bar&Benches",
+  "subcategorykey": "bench"
+ },
+ {
+  "itemid": 43,
+  "itemvalue": "Dip Machine-Assisted",
+  "itemtype": 2,
+  "namekey": "dip_machine_assisted",
+  "imgkey": "dip_assisted",
+  "group": "Bar&Benches",
+  "subcategorykey": "bar"
+ },
+ {
+  "itemid": 45,
+  "itemvalue": "Pull-up Bar-Assisted",
+  "itemtype": 2,
+  "namekey": "pull_up_bar_assisted",
+  "imgkey": "pullup_assisted",
+  "group": "Bar&Benches",
+  "subcategorykey": "bar"
+ },
+ {
+  "itemid": 48,
+  "itemvalue": "Chest Press Machine",
+  "itemtype": 1,
+  "namekey": "chest_press_machine",
+  "imgkey": "chest",
+  "group": "Weight Machines",
+  "subcategorykey": "back_chest"
+ },
+ {
+  "itemid": 49,
+  "itemvalue": "Incline Chest Press Machine",
+  "itemtype": 1,
+  "namekey": "incline_chest_press_machine",
+  "imgkey": "incline_chest",
+  "group": "Weight Machines",
+  "subcategorykey": "back_chest"
+ },
+ {
+  "itemid": 50,
+  "itemvalue": "Pullover Machine",
+  "itemtype": 1,
+  "namekey": "pullover_machine",
+  "imgkey": "pullover",
+  "group": "Weight Machines",
+  "subcategorykey": "back_chest"
+ },
+ {
+  "itemid": 52,
+  "itemvalue": "Back Extension Machine",
+  "itemtype": 1,
+  "namekey": "back_extension_machine",
+  "imgkey": "back",
+  "group": "Weight Machines",
+  "subcategorykey": "back_chest"
+ },
+ {
+  "itemid": 53,
+  "itemvalue": "Seated Row Machine",
+  "itemtype": 1,
+  "namekey": "seated_row_machine",
+  "imgkey": "seated_row",
+  "group": "Weight Machines",
+  "subcategorykey": "back_chest"
+ },
+ {
+  "itemid": 60,
+  "itemvalue": "Reverse Hyperextension Machine",
+  "itemtype": 1,
+  "namekey": "reverse_hyperextension_machine",
+  "imgkey": "reverse",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg"
+ },
+ {
+  "itemid": 58,
+  "itemvalue": "Lever Squat Machine",
+  "itemtype": 1,
+  "namekey": "lever_squat_machine",
+  "imgkey": "lever_squat",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg"
+ },
+ {
+  "itemid": 61,
+  "itemvalue": "Calf Raise Machine",
+  "itemtype": 1,
+  "namekey": "calf_raise_machine",
+  "imgkey": "calf",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg"
+ },
+ {
+  "itemid": 59,
+  "itemvalue": "Hack Squat Machine",
+  "itemtype": 1,
+  "namekey": "hack_squat_machine",
+  "imgkey": "hack",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg"
+ },
+ {
+  "itemid": 62,
+  "itemvalue": "Standing Calf Raise Machine",
+  "itemtype": 1,
+  "namekey": "standing_calf_raise_machine",
+  "imgkey": "standing",
+  "group": "Weight Machines",
+  "subcategorykey": "hip_and_leg"
+ },
+ {
+  "itemid": 63,
+  "itemvalue": "Bicep Curl Machine",
+  "itemtype": 1,
+  "namekey": "bicep_curl_machine",
+  "imgkey": "bicep",
+  "group": "Weight Machines",
+  "subcategorykey": "arm_shoulder"
+ },
+ {
+  "itemid": 64,
+  "itemvalue": "Preacher Curl Machine",
+  "itemtype": 1,
+  "namekey": "preacher_curl_machine",
+  "imgkey": "preacher_curl",
+  "group": "Weight Machines",
+  "subcategorykey": "arm_shoulder"
+ },
+ {
+  "itemid": 65,
+  "itemvalue": "Tricep Extension Machine",
+  "itemtype": 1,
+  "namekey": "tricep_extension_machine",
+  "imgkey": "tricep",
+  "group": "Weight Machines",
+  "subcategorykey": "arm_shoulder"
+ },
+ {
+  "itemid": 66,
+  "itemvalue": "Lateral Raise Machine",
+  "itemtype": 1,
+  "namekey": "lateral_raise_machine",
+  "imgkey": "lateral",
+  "group": "Weight Machines",
+  "subcategorykey": "arm_shoulder"
+ },
+ {
+  "itemid": 67,
+  "itemvalue": "Shoulder Press Machine",
+  "itemtype": 1,
+  "namekey": "shoulder_press_machine",
+  "imgkey": "shoulder",
+  "group": "Weight Machines",
+  "subcategorykey": "arm_shoulder"
+ },
+ {
+  "itemid": 68,
+  "itemvalue": "Lever Shrug Machine",
+  "itemtype": 1,
+  "namekey": "lever_shrug_machine",
+  "imgkey": "lever_shrug",
+  "group": "Weight Machines",
+  "subcategorykey": "arm_shoulder"
+ },
+ {
+  "itemid": 69,
+  "itemvalue": "Crunch Machine",
+  "itemtype": 1,
+  "namekey": "crunch_machine",
+  "imgkey": "crunch",
+  "group": "Weight Machines",
+  "subcategorykey": "abs"
+ },
+ {
+  "itemid": 70,
+  "itemvalue": "Torso Rotation Machine",
+  "itemtype": 1,
+  "namekey": "torso_rotation_machine",
+  "imgkey": "torso",
+  "group": "Weight Machines",
+  "subcategorykey": "abs"
+ },
+ {
+  "itemid": 71,
+  "itemvalue": "Handle Band",
+  "itemtype": 1,
+  "namekey": "handle_band",
+  "imgkey": "handle",
+  "group": "Other Equipment"
+ },
+ {
+  "itemid": 79,
+  "itemvalue": "Medicine Ball",
+  "itemtype": 2,
+  "namekey": "medicine_ball",
+  "imgkey": "medicine",
+  "group": "Other Equipment"
+ },
+ {
+  "itemid": 80,
+  "itemvalue": "Stability Ball",
+  "itemtype": 1,
+  "namekey": "stability_ball",
+  "imgkey": "stability",
+  "group": "Other Equipment"
+ },
+ {
+  "itemid": 81,
+  "itemvalue": "Step",
+  "itemtype": 2,
+  "namekey": "equipment_step",
+  "imgkey": "step",
+  "group": "Other Equipment",
+  "popular": true,
+  "priority": 16
+ },
+ {
+  "itemid": 82,
+  "itemvalue": "Wheel Roller",
+  "itemtype": 1,
+  "namekey": "wheel_roller",
+  "imgkey": "wheel",
+  "group": "Other Equipment",
+  "popular": true,
+  "priority": 13
+ }
+]

@@ -2,38 +2,64 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lottie/lottie.dart';
 
-import '../data/exercise_figures.dart';
 import '../data/exercise_guides.dart';
 import '../data/exercise_library.dart';
 import '../models/models.dart';
-import 'exercise_figure.dart';
 
-/// "How to do it" sheet for an exercise: animated figure (when one exists),
-/// muscle diagram, steps, form tips, common mistakes and breathing.
+/// "How to do it" sheet for an exercise: figure (animated or anatomical),
+/// muscle targeting, steps, form tips, common mistakes and breathing.
 ///
 /// Content comes from the hand-written [exerciseGuides] for the seeded gym
-/// lifts, falling back to the bundled 845-exercise library matched by name —
-/// so exercises added later get info automatically when the names line up.
+/// lifts, falling back to the bundled libraries matched by name — so
+/// exercises added later get info automatically when the names line up.
 Future<void> showExerciseInfoSheet(BuildContext context, Exercise exercise) =>
+    _show(context, _ExerciseInfoBody(exercise: exercise));
+
+/// Same sheet fed directly from a library entry (the library browser).
+Future<void> showLibraryInfoSheet(BuildContext context, LibraryExercise e) =>
+    _show(
+        context,
+        _SheetScaffold(
+          title: e.name,
+          subtitle: e.primaryMuscles.join(', '),
+          child: (theme, _) => _sections(theme, _Info.fromLibrary(e)),
+        ));
+
+Future<void> _show(BuildContext context, Widget body) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (_) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.85,
         maxChildSize: 0.95,
-        builder: (_, scroll) =>
-            _InfoBody(exercise: exercise, scroll: scroll),
+        builder: (_, scroll) => _SheetScroll(scroll: scroll, child: body),
       ),
     );
 
-/// One shape for both sources so the sheet renders them identically.
+/// Passes the sheet's scroll controller down without each body re-plumbing it.
+class _SheetScroll extends InheritedWidget {
+  final ScrollController scroll;
+  const _SheetScroll({required this.scroll, required super.child});
+
+  static ScrollController of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_SheetScroll>()!
+      .scroll;
+
+  @override
+  bool updateShouldNotify(_SheetScroll old) => old.scroll != scroll;
+}
+
+/// One shape for every source so the sheet renders them identically.
 class _Info {
-  final String? animation;
+  final String? animation; // Lottie asset (home library)
+  final String? image; // anatomical figure PNG (gym library)
   final List<String> mapLayers;
   final List<String> primary;
   final List<String> secondary;
+  final List<String> equipment;
   final List<String> steps;
   final List<String> tips;
   final List<LibraryMistake> mistakes;
@@ -41,9 +67,11 @@ class _Info {
 
   const _Info({
     this.animation,
+    this.image,
     this.mapLayers = const [],
     this.primary = const [],
     this.secondary = const [],
+    this.equipment = const [],
     this.steps = const [],
     this.tips = const [],
     this.mistakes = const [],
@@ -52,7 +80,10 @@ class _Info {
 
   factory _Info.fromGuide(ExerciseGuide g) => _Info(
         animation: g.animation,
-        mapLayers: g.muscleMapLayers,
+        image: g.gymImage,
+        // The gym figure already shows the muscles — the overlay diagram is
+        // only worth its space when there is no figure.
+        mapLayers: g.gymImage == null ? g.muscleMapLayers : const [],
         primary: g.primary.map(_pretty).toList(),
         secondary: g.secondary.map(_pretty).toList(),
         steps: g.steps,
@@ -63,9 +94,11 @@ class _Info {
 
   factory _Info.fromLibrary(LibraryExercise e) => _Info(
         animation: e.animation,
-        mapLayers: e.muscleMapLayers,
+        image: e.image,
+        mapLayers: e.image == null ? e.muscleMapLayers : const [],
         primary: e.primaryMuscles,
         secondary: e.secondaryMuscles,
+        equipment: e.equipment,
         steps: e.instructions
             .split(RegExp(r'\n+'))
             .map((s) => s.trim())
@@ -79,14 +112,41 @@ class _Info {
   static String _pretty(String key) => key.replaceAll('-', ' ');
 }
 
-class _InfoBody extends ConsumerWidget {
+class _SheetScaffold extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final List<Widget> Function(ThemeData, BuildContext) child;
+  const _SheetScaffold(
+      {required this.title, required this.subtitle, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListView(
+      controller: _SheetScroll.of(context),
+      padding: EdgeInsets.fromLTRB(
+          20, 0, 20, 32 + MediaQuery.viewPaddingOf(context).bottom),
+      children: [
+        Text(title,
+            style: theme.textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w600)),
+        if (subtitle.isNotEmpty)
+          Text(subtitle,
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        ...child(theme, context),
+      ],
+    );
+  }
+}
+
+class _ExerciseInfoBody extends ConsumerWidget {
   final Exercise exercise;
-  final ScrollController scroll;
-  const _InfoBody({required this.exercise, required this.scroll});
+  const _ExerciseInfoBody({required this.exercise});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final guide = exerciseGuides[exercise.id];
 
     _Info? info;
@@ -94,25 +154,17 @@ class _InfoBody extends ConsumerWidget {
     if (guide != null) {
       info = _Info.fromGuide(guide);
     } else {
-      // Only the name-match fallback needs the parsed library.
+      // Only the name-match fallback needs the parsed libraries.
       final lib = ref.watch(exerciseLibraryProvider);
       loading = lib.isLoading;
       final match = lib.value?.findByName(exercise.name);
       if (match != null) info = _Info.fromLibrary(match);
     }
 
-    return ListView(
-      controller: scroll,
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-      children: [
-        Text(exercise.name,
-            style: theme.textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w600)),
-        if (exercise.primaryMuscle.isNotEmpty)
-          Text(exercise.primaryMuscle,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-        const SizedBox(height: 12),
+    return _SheetScaffold(
+      title: exercise.name,
+      subtitle: exercise.primaryMuscle,
+      child: (theme, _) => [
         if (loading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 48),
@@ -128,184 +180,205 @@ class _InfoBody extends ConsumerWidget {
             ),
           )
         else
-          ..._sections(theme, info, exerciseFigures[exercise.id]),
+          ..._sections(theme, info),
       ],
     );
   }
-
-  List<Widget> _sections(ThemeData theme, _Info info, FigureSpec? figure) => [
-        // The figures are drawn for a light canvas, so they sit on a white
-        // card in both themes. In-app line figures cover the gym lifts the
-        // library has no animation for.
-        if (figure != null)
-          _lightCard(
-            AspectRatio(
-              aspectRatio: 480 / 420,
-              child: ExerciseFigureView(figure),
-            ),
-          )
-        else if (info.animation != null)
-          _lightCard(
-            AspectRatio(
-              aspectRatio: 480 / 420,
-              child: Lottie.asset(info.animation!,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink()),
-            ),
-          ),
-        if (info.mapLayers.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _lightCard(
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: AspectRatio(
-                // Every muscle-map image is authored on one 670 x 628 canvas,
-                // pixel-aligned, so the layers stack with no positioning.
-                aspectRatio: 670 / 628,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (final layer in info.mapLayers)
-                      Image.asset(layer,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) =>
-                              const SizedBox.shrink()),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-        if (info.primary.isNotEmpty || info.secondary.isNotEmpty)
-          _section(theme, 'Muscles', [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final m in info.primary)
-                  _muscleChip(theme, m, primary: true),
-                for (final m in info.secondary)
-                  _muscleChip(theme, m, primary: false),
-              ],
-            ),
-          ]),
-        if (info.steps.isNotEmpty)
-          _section(theme, 'How to do it', [
-            for (final (i, s) in info.steps.indexed)
-              _numbered(theme, i + 1, s),
-          ]),
-        if (info.tips.isNotEmpty)
-          _section(theme, 'Form tips',
-              [for (final t in info.tips) _bullet(theme, t)]),
-        if (info.mistakes.isNotEmpty)
-          _section(theme, 'Common mistakes', [
-            for (final m in info.mistakes)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (m.title.isNotEmpty)
-                      Text(m.title,
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(fontWeight: FontWeight.w600)),
-                    if (m.detail.isNotEmpty)
-                      Text(m.detail,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-          ]),
-        if (info.breathing.isNotEmpty)
-          _section(theme, 'Breathing',
-              [for (final b in info.breathing) _bullet(theme, b)]),
-      ];
-
-  Widget _lightCard(Widget child) => Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: child,
-      );
-
-  Widget _section(ThemeData theme, String title, List<Widget> children) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.primary, letterSpacing: 1.2)),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      );
-
-  Widget _muscleChip(ThemeData theme, String name, {required bool primary}) =>
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 9,
-              height: 9,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: primary
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.primary.withValues(alpha: 0.35),
-              ),
-            ),
-            const SizedBox(width: 7),
-            Text(name, style: theme.textTheme.bodyMedium),
-          ],
-        ),
-      );
-
-  Widget _numbered(ThemeData theme, int n, String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              margin: const EdgeInsets.only(top: 1),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: theme.colorScheme.surfaceContainerHigh,
-              ),
-              alignment: Alignment.center,
-              child: Text('$n',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w700)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-                child: Text(text, style: theme.textTheme.bodyMedium)),
-          ],
-        ),
-      );
-
-  Widget _bullet(ThemeData theme, String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 5),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('•  ', style: theme.textTheme.bodyMedium),
-            Expanded(
-                child: Text(text, style: theme.textTheme.bodyMedium)),
-          ],
-        ),
-      );
 }
+
+List<Widget> _sections(ThemeData theme, _Info info) => [
+      // Figures are drawn for a light canvas, so they sit on a white card
+      // in both themes. Moving figure first when one exists, otherwise the
+      // gym library's anatomical figure (muscles highlighted in red).
+      if (info.animation != null)
+        _lightCard(
+          AspectRatio(
+            aspectRatio: 480 / 420,
+            child: Lottie.asset(info.animation!,
+                errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          ),
+        )
+      else if (info.image != null)
+        _lightCard(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Image.asset(info.image!,
+                height: 220,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          ),
+        ),
+      if (info.mapLayers.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        _lightCard(
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: AspectRatio(
+              // Every muscle-map image is authored on one 670 x 628 canvas,
+              // pixel-aligned, so the layers stretch to the same box with no
+              // positioning. BoxFit.fill is deliberate: the box aspect equals
+              // the image aspect, and fill is immune to intrinsic-size
+              // surprises that made contain zoom-crop on device.
+              aspectRatio: 670 / 628,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final layer in info.mapLayers)
+                    Image.asset(layer,
+                        fit: BoxFit.fill,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+      if (info.primary.isNotEmpty || info.secondary.isNotEmpty)
+        _section(theme, 'Muscles', [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in info.primary)
+                _muscleChip(theme, m, primary: true),
+              for (final m in info.secondary)
+                _muscleChip(theme, m, primary: false),
+            ],
+          ),
+        ]),
+      if (info.equipment.isNotEmpty)
+        _section(theme, 'Equipment', [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final e in info.equipment) _pill(theme, e),
+            ],
+          ),
+        ]),
+      if (info.steps.isNotEmpty)
+        _section(theme, 'How to do it', [
+          for (final (i, s) in info.steps.indexed) _numbered(theme, i + 1, s),
+        ]),
+      if (info.tips.isNotEmpty)
+        _section(
+            theme, 'Form tips', [for (final t in info.tips) _bullet(theme, t)]),
+      if (info.mistakes.isNotEmpty)
+        _section(theme, 'Common mistakes', [
+          for (final m in info.mistakes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (m.title.isNotEmpty)
+                    Text(m.title,
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w600)),
+                  if (m.detail.isNotEmpty)
+                    Text(m.detail,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant)),
+                ],
+              ),
+            ),
+        ]),
+      if (info.breathing.isNotEmpty)
+        _section(theme, 'Breathing',
+            [for (final b in info.breathing) _bullet(theme, b)]),
+    ];
+
+Widget _lightCard(Widget child) => Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+
+Widget _section(ThemeData theme, String title, List<Widget> children) =>
+    Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title.toUpperCase(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary, letterSpacing: 1.2)),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    );
+
+Widget _muscleChip(ThemeData theme, String name, {required bool primary}) =>
+    Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: primary
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.primary.withValues(alpha: 0.35),
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(name, style: theme.textTheme.bodyMedium),
+        ],
+      ),
+    );
+
+Widget _pill(ThemeData theme, String text) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(text, style: theme.textTheme.bodyMedium),
+    );
+
+Widget _numbered(ThemeData theme, int n, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            margin: const EdgeInsets.only(top: 1),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: theme.colorScheme.surfaceContainerHigh,
+            ),
+            alignment: Alignment.center,
+            child: Text('$n',
+                style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+        ],
+      ),
+    );
+
+Widget _bullet(ThemeData theme, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('•  ', style: theme.textTheme.bodyMedium),
+          Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+        ],
+      ),
+    );

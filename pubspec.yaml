@@ -68,13 +68,18 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Bundled exercise library: 845 exercises with instructions/tips, 30 muscle-map
-  # overlay images and 365 Lottie animations. Loaded lazily by
-  # lib/data/exercise_library.dart.
+  # Bundled exercise libraries, loaded lazily by lib/data/exercise_library.dart:
+  # - assets/library/ — 845 home/bodyweight exercises, muscle-map overlays,
+  #   365 Lottie animations
+  # - assets/gymlib/ — 510 gym exercises with anatomical figures and equipment
+  #   metadata (drives the my-equipment availability filter)
   assets:
     - assets/library/exercises.json
     - assets/library/muscle-maps/
     - assets/library/animations/
+    - assets/gymlib/exercises.json
+    - assets/gymlib/equipment.json
+    - assets/gymlib/images/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

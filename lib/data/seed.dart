@@ -50,8 +50,8 @@ class SeedService {
     final added =
         _equipment.items.where((i) => !names.contains(i.name)).toList();
     if (added.isNotEmpty) {
-      batch.set(
-          db.equipmentDoc, Equipment(items: [...eq.items, ...added]).toMap());
+      batch.set(db.equipmentDoc,
+          eq.copyWith(items: [...eq.items, ...added]).toMap());
       dirty = true;
     }
 

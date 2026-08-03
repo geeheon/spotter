@@ -8,6 +8,7 @@ import '../platform/speaker.dart';
 import '../state/coaching_providers.dart';
 import '../state/providers.dart';
 import '../version.dart';
+import 'library_screen.dart';
 import 'program_preview_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -131,6 +132,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 24),
           _equipmentSection(theme),
+          const SizedBox(height: 24),
+          _librarySection(theme),
           const SizedBox(height: 24),
           _apiKeySection(theme, savedKey),
           const SizedBox(height: 16),
@@ -345,6 +348,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text('…')),
             },
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _librarySection(ThemeData theme) {
+    final owned = ref.watch(ownedGymEquipmentProvider);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.handyman_outlined),
+              title: const Text('My gym equipment'),
+              subtitle: Text(owned.isEmpty
+                  ? 'Not set — library shows everything'
+                  : '${owned.length} selected'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showEquipmentPickerSheet(context, ref),
+            ),
+            ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('Exercise library'),
+              subtitle:
+                  const Text('Browse and add exercises for your equipment'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const LibraryScreen())),
+            ),
           ],
         ),
       ),

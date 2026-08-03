@@ -45,11 +45,17 @@ final recentSessionsProvider = FutureProvider<List<SessionData>>((ref) async {
 });
 
 /// Equipment doc, fetched once (was a FutureBuilder re-issuing a get per tap).
+/// Invalidate after saving (the my-equipment picker does).
 final equipmentProvider = FutureProvider<Equipment>((ref) async {
   final snap = await ref.watch(dbProvider).equipmentDoc.get();
   final data = snap.data();
   return data == null ? const Equipment() : Equipment.fromMap(data);
 });
+
+/// Gym-library equipment the owner selected in Settings. Empty set = not
+/// configured, which the library treats as "show everything".
+final ownedGymEquipmentProvider = Provider<Set<String>>((ref) =>
+    ref.watch(equipmentProvider).value?.gymItems.toSet() ?? const <String>{});
 
 /// Dated scale-weight entries, newest first.
 final bodyweightProvider = StreamProvider<List<BodyweightEntry>>(
