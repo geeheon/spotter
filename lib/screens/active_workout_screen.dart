@@ -37,6 +37,10 @@ class ActiveWorkoutScreen extends ConsumerStatefulWidget {
 class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   String? _currentExerciseId; // manual override; cleared once that slot fills
   Timer? _ticker;
+
+  /// Big-display layout for casting to a TV: huge type, dark background,
+  /// same state and logging actions as the normal layout.
+  bool _tvMode = false;
   late final DateTime _openedAt = DateTime.now();
   final VoiceService _voice = VoiceService();
 
@@ -217,6 +221,12 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       }
     }
 
+    if (_tvMode) {
+      return _tvScaffold(theme, day, startedAt, currentEx?.name ?? currentExId,
+          currentSlot, currentEx, exSets, allSets, goal, workingWeight,
+          allDone: allDone);
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Column(
@@ -229,6 +239,11 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Big display (cast to TV)',
+            icon: const Icon(Icons.tv),
+            onPressed: () => setState(() => _tvMode = true),
+          ),
           TextButton(
               onPressed: () => _finish(context, day, startedAt),
               child: const Text('Finish')),
@@ -778,28 +793,202 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _restBanner(ThemeData theme, List<WorkoutSet> allSets, Goal goal) {
-    if (allSets.isEmpty) return const SizedBox.shrink();
+  /// The big-display layout: dark, huge type, readable from across a garage
+  /// while the phone casts to a TV. Logging (mic + manual) stays available so
+  /// the phone remains the controller.
+  Widget _tvScaffold(
+    ThemeData theme,
+    ProgramDay day,
+    DateTime startedAt,
+    String exerciseName,
+    ProgramSlot slot,
+    Exercise? ex,
+    List<WorkoutSet> exSets,
+    List<WorkoutSet> allSets,
+    Goal goal,
+    double? workingWeight, {
+    required bool allDone,
+  }) {
+    final reps = slot.repLow == slot.repHigh
+        ? '${slot.repLow}'
+        : '${slot.repLow}–${slot.repHigh}';
+    final coach = _coachLine ?? exerciseCues[ex?.id];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${day.name} · ${hms(DateTime.now().difference(startedAt))}',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(color: Colors.white54),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Back to normal view',
+                    icon: const Icon(Icons.close, color: Colors.white70),
+                    onPressed: () => setState(() => _tvMode = false),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              if (allDone) ...[
+                Text('All exercises done',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.displaySmall?.copyWith(
+                        color: Colors.white, fontWeight: FontWeight.w700)),
+              ] else ...[
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(exerciseName,
+                      style: theme.textTheme.displayMedium?.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'SET ${exSets.length + 1} OF ${slot.sets}  ·  AIM $reps REPS',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.5),
+                ),
+                if (workingWeight != null) ...[
+                  const SizedBox(height: 6),
+                  Text('${fmtKg(workingWeight)} kg',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.displayLarge?.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w800)),
+                ],
+                if (coach != null) ...[
+                  const SizedBox(height: 14),
+                  Text(coach,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge
+                          ?.copyWith(color: Colors.white70)),
+                ],
+              ],
+              const Spacer(),
+              if (allSets.isNotEmpty && !allDone) _tvRest(theme, allSets, goal),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  SizedBox(
+                    height: 64,
+                    width: 80,
+                    child: FilledButton.tonal(
+                      style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: allDone
+                          ? null
+                          : () => _voiceLog(context, slot, ex),
+                      child: const Icon(Icons.mic, size: 28),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 64,
+                      child: allDone
+                          ? FilledButton.icon(
+                              onPressed: () =>
+                                  _finish(context, day, startedAt),
+                              icon: const Icon(Icons.flag),
+                              label: const Text('Finish workout'))
+                          : FilledButton.icon(
+                              onPressed: () => _logSet(context, slot, ex),
+                              icon: const Icon(Icons.add, size: 28),
+                              label: const Text('Log set',
+                                  style: TextStyle(fontSize: 20)),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tvRest(ThemeData theme, List<WorkoutSet> allSets, Goal goal) {
+    final info = _restInfo(theme, allSets, goal);
+    return Column(
+      children: [
+        Text(info.headline,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.displaySmall
+                ?.copyWith(color: info.color, fontWeight: FontWeight.w700)),
+        Text(info.detail,
+            textAlign: TextAlign.center,
+            style:
+                theme.textTheme.titleMedium?.copyWith(color: Colors.white54)),
+        if (info.progress != null) ...[
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: LinearProgressIndicator(
+              value: info.progress,
+              minHeight: 10,
+              color: info.color,
+              backgroundColor: Colors.white12,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Shared rest-window state for the normal banner and the TV layout.
+  ({String headline, String detail, Color color, double? progress}) _restInfo(
+      ThemeData theme, List<WorkoutSet> allSets, Goal goal) {
     final last = allSets.last;
     final elapsed = DateTime.now().difference(last.loggedAt);
     final target = restTargetFor(goal);
     final resting = elapsed < target.low;
-    String headline;
-    String detail;
-    Color color;
     if (resting) {
-      headline = 'Next set in ${mmss(target.low - elapsed)}';
-      detail = 'resting ${mmss(elapsed)} · window ${mmss(target.low)}–${mmss(target.high)}';
-      color = theme.colorScheme.primary;
-    } else if (elapsed <= target.high) {
-      headline = 'Go when ready';
-      detail = 'rested ${mmss(elapsed)} · window closes at ${mmss(target.high)}';
-      color = SpotterColors.up;
-    } else {
-      headline = 'Rest ${mmss(elapsed)} — don’t cool down';
-      detail = 'target was ${mmss(target.low)}–${mmss(target.high)}';
-      color = SpotterColors.caution;
+      return (
+        headline: 'Next set in ${mmss(target.low - elapsed)}',
+        detail:
+            'resting ${mmss(elapsed)} · window ${mmss(target.low)}–${mmss(target.high)}',
+        color: theme.colorScheme.primary,
+        progress: (elapsed.inMilliseconds / target.low.inMilliseconds)
+            .clamp(0.0, 1.0),
+      );
     }
+    if (elapsed <= target.high) {
+      return (
+        headline: 'Go when ready',
+        detail: 'rested ${mmss(elapsed)} · window closes at ${mmss(target.high)}',
+        color: SpotterColors.up,
+        progress: null,
+      );
+    }
+    return (
+      headline: 'Rest ${mmss(elapsed)} — don’t cool down',
+      detail: 'target was ${mmss(target.low)}–${mmss(target.high)}',
+      color: SpotterColors.caution,
+      progress: null,
+    );
+  }
+
+  Widget _restBanner(ThemeData theme, List<WorkoutSet> allSets, Goal goal) {
+    if (allSets.isEmpty) return const SizedBox.shrink();
+    final info = _restInfo(theme, allSets, goal);
+    final headline = info.headline;
+    final detail = info.detail;
+    final color = info.color;
+    final resting = info.progress != null;
+    final elapsed = DateTime.now().difference(allSets.last.loggedAt);
+    final target = restTargetFor(goal);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(

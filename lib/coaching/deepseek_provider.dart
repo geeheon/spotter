@@ -109,7 +109,9 @@ class DeepSeekProvider implements CoachingProvider {
         .map((e) => '${e.id} (${e.name}, ${e.primaryMuscle})')
         .join('; ');
     return 'Design a ${p.daysPerWeek}-day strength program.\n'
-        'Athlete: ${p.sex}, ${p.weightKg?.round() ?? '?'} kg, goal ${p.goal.name}.\n'
+        'Athlete: ${p.sex.isEmpty ? 'sex unspecified' : p.sex}, '
+        '${p.weightKg?.round() ?? '?'} kg, goal ${p.goal.name}.\n'
+        '${r.equipment.isEmpty ? '' : 'Equipment on hand: ${r.equipment.join(', ')}.\n'}'
         'Use ONLY these exercise ids: $ex\n'
         'Rules: each day has 4-6 exercises; compound lifts first; 2-4 sets each; '
         'rep ranges suit the goal (strength ~4-6, hypertrophy ~8-15). Balance the '

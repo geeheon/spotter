@@ -241,26 +241,47 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
                 ),
                 for (final entry in fitEquipmentGroups.entries) ...[
                   Padding(
-                    padding: const EdgeInsets.only(top: 18, bottom: 8),
+                    padding: const EdgeInsets.only(top: 18, bottom: 4),
                     child: Text(entry.key.toUpperCase(),
                         style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.primary,
                             letterSpacing: 1.2)),
                   ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final item in entry.value)
-                        FilterChip(
-                          label: Text(_itemLabel(item)),
-                          selected: selected.contains(item),
-                          onSelected: (v) => setState(() => v
-                              ? selected.add(item)
-                              : selected.remove(item)),
+                  for (final item in entry.value)
+                    CheckboxListTile(
+                      value: selected.contains(item),
+                      onChanged: (v) => setState(() => v == true
+                          ? selected.add(item)
+                          : selected.remove(item)),
+                      controlAffinity: ListTileControlAffinity.trailing,
+                      contentPadding: EdgeInsets.zero,
+                      // A still of someone using the apparatus beats a name —
+                      // half these machines are unrecognisable by label alone.
+                      secondary: Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                    ],
-                  ),
+                        clipBehavior: Clip.antiAlias,
+                        padding: const EdgeInsets.all(2),
+                        child: _classThumb(lib, item) == null
+                            ? Icon(Icons.fitness_center,
+                                size: 22,
+                                color: theme.colorScheme.onSurfaceVariant)
+                            : Image.asset(_classThumb(lib, item)!,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink()),
+                      ),
+                      title: Text(_itemLabel(item)),
+                      subtitle: _classDescriptions[item] == null
+                          ? null
+                          : Text(_classDescriptions[item]!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant)),
+                    ),
                 ],
               ],
             ),
@@ -290,7 +311,57 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
   }
 
   /// Class names are lowercase ("dumbbell", "smith machine") — show them
-  /// capitalized ("Dumbbell", "Smith machine").
-  String _itemLabel(String name) =>
-      name[0].toUpperCase() + name.substring(1);
+  /// capitalized, with friendlier wording for the ambiguous ones.
+  String _itemLabel(String name) {
+    const labels = {
+      'machine': 'Weight machine (pin-loaded)',
+      'cable': 'Cable machine / pulley',
+      'assisted machine': 'Assisted pull-up / dip machine',
+      'trx': 'TRX / suspension straps',
+      'smith machine': 'Smith machine (guided bar)',
+      'bosu': 'Bosu balance trainer',
+    };
+    final l = labels[name] ?? name;
+    return l[0].toUpperCase() + l.substring(1);
+  }
+
+  /// A representative exercise still per equipment class: the first exercise
+  /// that needs exactly this one item, else the first that needs it at all.
+  String? _classThumb(ExerciseLibrary lib, String item) {
+    final cached = _thumbCache[item];
+    if (cached != null) return cached;
+    LibraryExercise? pick;
+    for (final e in lib.fit) {
+      if (e.equipment.length == 1 && e.equipment.single == item) {
+        pick = e;
+        break;
+      }
+      pick ??= e.equipment.contains(item) ? e : null;
+    }
+    return _thumbCache[item] = pick?.thumb;
+  }
+
+  final _thumbCache = <String, String?>{};
+
+  static const _classDescriptions = <String, String>{
+    'machine':
+        'Any seated machine with a weight stack and pin — leg extension, leg curl, pec deck, machine press…',
+    'cable':
+        'Adjustable pulley with a weight stack. Count a rack amended with pulleys as this.',
+    'smith machine': 'Barbell fixed on vertical rails.',
+    'assisted machine': 'Counterweighted platform that helps pull-ups and dips.',
+    'leg press': 'Sled you press away with your feet.',
+    'hack squat machine': 'Angled shoulder-pad sled you squat on rails.',
+    'cardio machine': 'Treadmill, bike, rower or elliptical.',
+    'bench': 'Flat or adjustable weight bench.',
+    'hyperextension bench': 'Angled pad for back extensions (roman chair).',
+    "captain's chair": 'Upright frame with forearm pads for knee raises (ab tower).',
+    'dip bars': 'Parallel bars at hip height.',
+    'pull-up bar': 'Any overhead bar you can hang from.',
+    'push-up bars': 'Low handles for push-ups.',
+    'band': 'Elastic resistance bands, any strength.',
+    'trx': 'Straps that hang from an anchor point.',
+    'plyo box': 'Sturdy box or platform for jumps and step-ups.',
+    'ankle weights': 'Strap-on wrist or ankle weights.',
+  };
 }

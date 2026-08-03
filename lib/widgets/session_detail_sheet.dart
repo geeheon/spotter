@@ -5,20 +5,22 @@ import '../data/history.dart';
 import '../engine/engine.dart';
 import '../models/models.dart';
 
-/// Read-only breakdown of a past session: per-exercise sets, volume, duration,
-/// and the note taken at finish.
+/// Breakdown of a past session: per-exercise sets, volume, duration, and the
+/// note taken at finish. [onDelete] (when provided) adds a delete action that
+/// removes the session permanently after confirmation.
 Future<void> showSessionDetailSheet(
   BuildContext context, {
   required SessionData session,
   required Map<String, Exercise> exMap,
   required String dayName,
+  Future<void> Function()? onDelete,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => _SessionDetailSheet(
-        session: session, exMap: exMap, dayName: dayName),
+        session: session, exMap: exMap, dayName: dayName, onDelete: onDelete),
   );
 }
 
@@ -26,12 +28,38 @@ class _SessionDetailSheet extends StatelessWidget {
   final SessionData session;
   final Map<String, Exercise> exMap;
   final String dayName;
+  final Future<void> Function()? onDelete;
 
   const _SessionDetailSheet({
     required this.session,
     required this.exMap,
     required this.dayName,
+    this.onDelete,
   });
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('Delete this session?'),
+        content: Text(
+            'Removes the ${DateFormat('d MMMM').format(session.workout.date)} '
+            'session and its ${session.sets.length} sets permanently, and '
+            'recalculates your PRs without it. This cannot be undone.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.of(dctx).pop(true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (go != true || !context.mounted) return;
+    await onDelete!();
+    if (context.mounted) Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,9 +86,22 @@ class _SessionDetailSheet extends StatelessWidget {
         controller: scroll,
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
-          Text(dayName,
-              style: theme.textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w600)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(dayName,
+                    style: theme.textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w600)),
+              ),
+              if (onDelete != null)
+                IconButton(
+                  tooltip: 'Delete session',
+                  icon: Icon(Icons.delete_outline,
+                      color: theme.colorScheme.onSurfaceVariant),
+                  onPressed: () => _confirmDelete(context),
+                ),
+            ],
+          ),
           Text(
             [
               DateFormat('EEEE d MMMM').format(w.date),

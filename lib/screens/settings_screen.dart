@@ -21,6 +21,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _loaded = false;
   final _name = TextEditingController();
+  String _sex = '';
   Goal _goal = Goal.both;
   int _days = 3;
   double _weight = 75;
@@ -33,6 +34,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _loadFrom(Profile p) {
     _name.text = p.name;
+    _sex = p.sex;
     _goal = p.goal;
     _days = p.daysPerWeek;
     _weight = p.weightKg ?? 75;
@@ -73,6 +75,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             controller: _name,
             decoration: const InputDecoration(
                 labelText: 'Name', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 16),
+          Text('Sex', style: theme.textTheme.bodyLarge),
+          const SizedBox(height: 6),
+          // Feeds the AI program generator and coaching context.
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (value, label) in [
+                ('female', 'Female'),
+                ('male', 'Male'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _sex == value,
+                  onSelected: (v) =>
+                      setState(() => _sex = v ? value : ''),
+                ),
+            ],
           ),
           const SizedBox(height: 16),
           Text('Goal', style: theme.textTheme.bodyLarge),
@@ -151,6 +172,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _save(BuildContext context, Profile current) async {
     final updated = current.copyWith(
       name: _name.text.trim().isEmpty ? current.name : _name.text.trim(),
+      sex: _sex,
       goal: _goal,
       daysPerWeek: _days,
       weightKg: _weight,
@@ -292,8 +314,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     GeneratedProgram? gen;
     String? error;
     try {
-      gen = await provider
-          .generateProgram(ProgramRequest(profile: profile, library: library));
+      gen = await provider.generateProgram(ProgramRequest(
+          profile: profile,
+          library: library,
+          equipment: ref.read(ownedGymEquipmentProvider).toList()..sort()));
     } catch (e) {
       error = '$e';
     }

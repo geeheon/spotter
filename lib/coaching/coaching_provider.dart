@@ -31,7 +31,12 @@ class CoachingResult {
 class ProgramRequest {
   final Profile profile;
   final List<Exercise> library;
-  const ProgramRequest({required this.profile, required this.library});
+
+  /// Owned equipment classes from the my-equipment picker, so the model can
+  /// reason about what the athlete actually has.
+  final List<String> equipment;
+  const ProgramRequest(
+      {required this.profile, required this.library, this.equipment = const []});
 }
 
 class GeneratedProgram {

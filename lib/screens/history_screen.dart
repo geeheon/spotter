@@ -698,6 +698,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           session: s,
           exMap: exMap,
           dayName: dayName,
+          onDelete: () async {
+            final db = ref.read(dbProvider);
+            await db.deleteWorkout(s.workout.id);
+            // PRs only ratchet upward on finish — rebuild from what's left
+            // so a best set from the deleted session doesn't live on.
+            await db.rebuildPrs();
+            ref.invalidate(recentSessionsProvider);
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Session deleted')));
+            }
+          },
         ),
       ),
     );

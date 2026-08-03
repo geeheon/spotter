@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../engine/metrics.dart';
 import '../models/models.dart';
 
 /// Thin typed wrapper over Firestore, scoped to one user. All data lives under
@@ -115,6 +116,64 @@ class Db {
     }
     batch.delete(workouts.doc(workoutId));
     batch.commit();
+  }
+
+  /// Recomputes every PR record from the remaining finished workouts.
+  /// Needed after deleting a session: PRs otherwise only ratchet upward, so
+  /// a best set logged in the deleted workout would live on forever. This is
+  /// a rare, user-initiated operation — reading every set is acceptable.
+  Future<void> rebuildPrs() async {
+    final wSnap = await workouts.get();
+    final byExercise = <String, List<WorkoutSet>>{};
+    for (final d in wSnap.docs) {
+      final w = Workout.fromMap(d.id, d.data());
+      if (!w.isFinished) continue;
+      final sSnap = await setsOf(d.id).get();
+      for (final sd in sSnap.docs) {
+        final s = WorkoutSet.fromMap(sd.id, sd.data());
+        byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
+      }
+    }
+
+    final existing = await prs.get();
+    final batch = fs.batch();
+    final kept = <String>{};
+    byExercise.forEach((exId, sets) {
+      var bestEst = 0.0, bestW = 0.0;
+      var bestR = 0, bestReps = 0;
+      DateTime? estDate, repsDate;
+      for (final s in sets) {
+        final e = epley1RM(s.weightKg, s.reps);
+        if (e > bestEst) {
+          bestEst = e;
+          bestW = s.weightKg;
+          bestR = s.reps;
+          estDate = s.loggedAt;
+        }
+        if (s.weightKg == 0 && s.reps > bestReps) {
+          bestReps = s.reps;
+          repsDate = s.loggedAt;
+        }
+      }
+      kept.add(exId);
+      // Full overwrite, not merge — stale bests are exactly what we're here
+      // to remove.
+      batch.set(
+          prs.doc(exId),
+          PrRecord(
+            exerciseId: exId,
+            est1RM: bestEst,
+            weightKg: bestW,
+            reps: bestR,
+            date: estDate,
+            bestReps: bestReps,
+            bestRepsDate: repsDate,
+          ).toMap());
+    });
+    for (final d in existing.docs) {
+      if (!kept.contains(d.id)) batch.delete(d.reference);
+    }
+    await batch.commit();
   }
 
   void setSkipped(String workoutId, List<String> skipped) {
