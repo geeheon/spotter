@@ -27,6 +27,7 @@ jobs:
         run: |
           gh release download raw-media-tmp --repo ${{ github.repository }} -p raw_media.zip
           unzip -q raw_media.zip -d raw
+          mkdir -p raw/photos   # photos are optional (video-only re-encode runs)
           echo "videos: $(ls raw/videos | wc -l), photos: $(ls raw/photos | wc -l)"
 
       - name: Encode videos (540w, CRF 28, 20 fps, video stream only)
@@ -42,15 +43,17 @@ jobs:
       - name: Thumbnails (160px webp from stills)
         run: |
           mkdir -p out/thumbs
-          ls raw/photos/*.png | xargs -P "$(nproc)" -I{} sh -c '
-            f="{}"; b=$(basename "$f" .png)
-            cwebp -quiet -q 80 -resize 160 0 "$f" -o "out/thumbs/$b.webp"'
+          if ls raw/photos/*.png >/dev/null 2>&1; then
+            ls raw/photos/*.png | xargs -P "$(nproc)" -I{} sh -c '
+              f="{}"; b=$(basename "$f" .png)
+              cwebp -quiet -q 80 -resize 160 0 "$f" -o "out/thumbs/$b.webp"'
+          fi
           echo "thumbs: $(ls out/thumbs | wc -l), size: $(du -sh out/thumbs | cut -f1)"
 
       - name: Verify completeness
         run: |
           test "$(ls raw/videos | wc -l)" = "$(ls out/videos | wc -l)"
-          test "$(ls raw/photos | wc -l)" = "$(ls out/thumbs | wc -l)"
+          test "$(ls raw/photos 2>/dev/null | wc -l)" = "$(ls out/thumbs | wc -l)"
 
       - name: Upload encoded media
         uses: actions/upload-artifact@v4
