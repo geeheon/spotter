@@ -8,8 +8,8 @@ import 'exercise_library.dart';
 /// assets/library/muscle-maps/ (abs, adductors, back, biceps, calves, chest,
 /// forearms, glutes, hamstrings, lower-back, neck, quadriceps, shoulders,
 /// traps, triceps). [animation] points at a library Lottie file only when the
-/// movement genuinely matches the figure; [gymId] links the exact gym-library
-/// entry whose anatomical figure illustrates the lift.
+/// movement genuinely matches the figure; [fitId] links the exact fit-library
+/// entry whose video demonstrates the lift.
 class ExerciseGuide {
   final List<String> primary; // muscle-map keys, dark highlight
   final List<String> secondary; // muscle-map keys, light highlight
@@ -18,7 +18,7 @@ class ExerciseGuide {
   final List<LibraryMistake> mistakes;
   final String breathing;
   final String? animation; // full asset path
-  final int? gymId; // gym-library exercise id for the figure image
+  final int? fitId; // fit-library exercise id for the demo video
 
   const ExerciseGuide({
     required this.primary,
@@ -28,11 +28,11 @@ class ExerciseGuide {
     this.mistakes = const [],
     this.breathing = '',
     this.animation,
-    this.gymId,
+    this.fitId,
   });
 
-  String? get gymImage =>
-      gymId == null ? null : 'assets/gymlib/images/$gymId.png';
+  String? get fitVideo =>
+      fitId == null ? null : 'assets/fitlib/videos/$fitId.mp4';
 
   /// Same layer stack the library uses: grey body base, then one overlay per
   /// muscle, so the info sheet renders both sources identically.
@@ -47,7 +47,7 @@ class ExerciseGuide {
 
 const exerciseGuides = <String, ExerciseGuide>{
   'squat': ExerciseGuide(
-    gymId: 10436,
+    fitId: 216,
     primary: ['quadriceps', 'glutes'],
     secondary: ['hamstrings', 'lower-back', 'abs'],
     steps: [
@@ -80,7 +80,7 @@ const exerciseGuides = <String, ExerciseGuide>{
         'Inhale and brace at the top, hold through the descent and the drive, exhale at lockout.',
   ),
   'seated_row': ExerciseGuide(
-    gymId: 10389,
+    fitId: 8,
     primary: ['back'],
     secondary: ['biceps', 'shoulders', 'forearms'],
     steps: [
@@ -106,7 +106,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you pull to the stomach, inhale on the return.',
   ),
   'leg_ext_curl': ExerciseGuide(
-    gymId: 10240,
+    fitId: 246,
     primary: ['quadriceps', 'hamstrings'],
     steps: [
       'Extensions: sit with the pad on the shins, knees lined up with the machine\'s pivot; straighten the legs fully and squeeze the quads at the top.',
@@ -131,7 +131,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you extend or curl, inhale on the way back.',
   ),
   'dips': ExerciseGuide(
-    gymId: 10174,
+    fitId: 32,
     primary: ['chest', 'triceps'],
     secondary: ['shoulders'],
     steps: [
@@ -161,7 +161,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Inhale on the way down, exhale as you press up.',
   ),
   'iso_bicep_curl': ExerciseGuide(
-    gymId: 10031,
+    fitId: 174,
     primary: ['biceps'],
     secondary: ['forearms'],
     steps: [
@@ -187,7 +187,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you curl up, inhale on the way down.',
   ),
   'roman_chair': ExerciseGuide(
-    gymId: 10015,
+    fitId: 10,
     primary: ['lower-back'],
     secondary: ['glutes', 'hamstrings'],
     steps: [
@@ -211,10 +211,9 @@ const exerciseGuides = <String, ExerciseGuide>{
               'Collapsing at the bottom and rebounding uses spinal flex instead of muscle. Descend under control and keep the spine long.'),
     ],
     breathing: 'Inhale on the way down, exhale as you rise.',
-    animation: 'assets/library/animations/183-hyperextension.json',
   ),
   'bench_flat': ExerciseGuide(
-    gymId: 10079,
+    fitId: 85,
     primary: ['chest'],
     secondary: ['triceps', 'shoulders'],
     steps: [
@@ -247,7 +246,7 @@ const exerciseGuides = <String, ExerciseGuide>{
         'Inhale and brace at the top, hold through the descent, exhale as you press through the sticking point.',
   ),
   'lat_pulldown': ExerciseGuide(
-    gymId: 10305,
+    fitId: 4,
     primary: ['back'],
     secondary: ['biceps', 'forearms'],
     steps: [
@@ -273,7 +272,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you pull down, inhale on the way up.',
   ),
   'incline_db_press': ExerciseGuide(
-    gymId: 10095,
+    fitId: 312,
     primary: ['chest'],
     secondary: ['shoulders', 'triceps'],
     steps: [
@@ -299,7 +298,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Inhale on the descent, exhale as you press.',
   ),
   'cable_fly_mid': ExerciseGuide(
-    gymId: 10072,
+    fitId: 29,
     primary: ['chest'],
     secondary: ['shoulders'],
     steps: [
@@ -325,7 +324,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as the hands come together, inhale as they open.',
   ),
   'tricep_pulldown': ExerciseGuide(
-    gymId: 10335,
+    fitId: 156,
     primary: ['triceps'],
     steps: [
       'Stand tall at the high pulley, elbows pinned to your sides, forearms holding the attachment at chest height.',
@@ -350,7 +349,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you press down, inhale on the return.',
   ),
   'deadlift': ExerciseGuide(
-    gymId: 10147,
+    fitId: 15,
     primary: ['lower-back', 'glutes', 'hamstrings'],
     secondary: ['back', 'traps', 'forearms', 'quadriceps'],
     steps: [
@@ -383,7 +382,7 @@ const exerciseGuides = <String, ExerciseGuide>{
         'Big inhale and brace before the pull, hold through the rep, exhale at the top or after setting the bar down.',
   ),
   'pullups': ExerciseGuide(
-    gymId: 10329,
+    fitId: 61,
     primary: ['back'],
     secondary: ['biceps', 'forearms', 'shoulders'],
     steps: [
@@ -409,7 +408,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as you pull up, inhale on the way down.',
   ),
   'db_row': ExerciseGuide(
-    gymId: 10395,
+    fitId: 11,
     primary: ['back'],
     secondary: ['biceps', 'shoulders', 'forearms'],
     steps: [
@@ -433,10 +432,9 @@ const exerciseGuides = <String, ExerciseGuide>{
               'Pulling high with a flared elbow turns it into a rear-delt row. Elbow tracks close to the body, dumbbell to the hip.'),
     ],
     breathing: 'Exhale as you row up, inhale on the way down.',
-    animation: 'assets/library/animations/516-bent-over-dumbbell-rows-left.json',
   ),
   'decline_bench': ExerciseGuide(
-    gymId: 10087,
+    fitId: 27,
     primary: ['chest'],
     secondary: ['triceps'],
     steps: [
@@ -462,7 +460,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Inhale on the descent, exhale as you press.',
   ),
   'ab_tower_knee_raise': ExerciseGuide(
-    gymId: 10119,
+    fitId: 277,
     primary: ['abs'],
     secondary: ['forearms'],
     steps: [
@@ -488,7 +486,7 @@ const exerciseGuides = <String, ExerciseGuide>{
     breathing: 'Exhale as the knees come up, inhale on the way down.',
   ),
   'db_lateral_raise': ExerciseGuide(
-    gymId: 10233,
+    fitId: 47,
     primary: ['shoulders'],
     steps: [
       'Stand tall with a dumbbell at each side, slight bend in the elbows.',
@@ -511,6 +509,5 @@ const exerciseGuides = <String, ExerciseGuide>{
               'Traps taking over means the delts give up the load. Keep the shoulders pressed down as the arms rise.'),
     ],
     breathing: 'Exhale as you raise, inhale as you lower.',
-    animation: 'assets/library/animations/372-dumbbell-side-lateral-raise.json',
   ),
 };

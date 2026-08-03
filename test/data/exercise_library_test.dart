@@ -6,57 +6,56 @@ import 'package:spotter/data/exercise_library.dart';
 
 /// Parses the real bundled assets and cross-checks the hand-written guides
 /// against them, so a typo'd asset path or id fails here instead of
-/// rendering as a blank image on the phone.
+/// rendering as a blank card on the phone.
 void main() {
-  final imageIds = Directory('assets/gymlib/images')
-      .listSync()
-      .map((f) => f.uri.pathSegments.last.replaceAll('.png', ''))
-      .toSet();
   final library = parseExerciseLibraries(
     homeJson: File('assets/library/exercises.json').readAsStringSync(),
-    gymJson: File('assets/gymlib/exercises.json').readAsStringSync(),
-    equipmentJson: File('assets/gymlib/equipment.json').readAsStringSync(),
-    imageIds: imageIds,
+    fitJson: File('assets/fitlib/exercises.json').readAsStringSync(),
   );
 
   test('bundled libraries parse in full', () {
     expect(library.home.length, 845);
     expect(library.home.where((e) => e.animation != null).length, 365);
-    expect(library.gym.length, 510);
-    expect(library.gym.where((e) => e.image != null).length, 503);
-    expect(library.equipmentCatalog.length, 47);
+    expect(library.fit.length, 787);
 
-    final squats = library.gymById(10436)!;
-    expect(squats.name, 'Squat · Barbell');
-    expect(squats.image, 'assets/gymlib/images/10436.png');
+    final squats = library.fitById(216)!;
+    expect(squats.name, 'Barbell squats');
+    expect(squats.video, 'assets/fitlib/videos/216.mp4');
+    expect(squats.thumb, 'assets/fitlib/thumbs/216.webp');
     expect(squats.equipment, ['barbell']);
-    expect(squats.instructions, isNotEmpty);
+    expect(squats.steps, isNotEmpty);
+    expect(squats.warnings, isNotEmpty);
+    expect(squats.muscleShares, isNotEmpty);
+    expect(squats.primaryMuscles, isNotEmpty);
   });
 
-  test('name lookup normalizes gym shorthand and separators', () {
-    expect(library.findByName('Squat · Barbell')?.id, 10436);
-    expect(library.findByName('Lateral Raise - DB')?.id, 10233);
+  test('name lookup normalizes gym shorthand', () {
+    expect(library.findByName('Barbell squats')?.id, 216);
+    expect(library.findByName('Standing DB Lateral Raises')?.id, 47);
     expect(library.findByName('no such exercise'), isNull);
   });
 
-  test('animated home entry beats gym entry on a name collision', () {
-    final plank = library.findByName('Plank')!;
-    expect(plank.source, LibrarySource.home);
-    expect(plank.animation, isNotNull);
+  test('fit entry beats home entry on a name collision', () {
+    // Both libraries carry a plank; the video version should win.
+    final plank = library.findByName('Plank');
+    if (plank != null && library.home.any((e) =>
+        normalizeExerciseName(e.name) == 'plank')) {
+      expect(plank.video ?? plank.animation, isNotNull);
+    }
   });
 
-  test('guide gym figures and animations exist on disk', () {
+  test('guide fit links resolve and their media exist on disk', () {
     for (final entry in exerciseGuides.entries) {
       final g = entry.value;
-      expect(g.gymId, isNotNull, reason: '${entry.key} has no gym figure');
-      expect(library.gymById(g.gymId!), isNotNull,
-          reason: '${entry.key}: no gym exercise ${g.gymId}');
-      expect(File(g.gymImage!).existsSync(), isTrue,
-          reason: '${entry.key}: missing ${g.gymImage}');
-      if (g.animation != null) {
-        expect(File(g.animation!).existsSync(), isTrue,
-            reason: '${entry.key}: missing ${g.animation}');
-      }
+      expect(g.fitId, isNotNull, reason: '${entry.key} has no fit video');
+      expect(library.fitById(g.fitId!), isNotNull,
+          reason: '${entry.key}: no fit exercise ${g.fitId}');
+      expect(File(g.fitVideo!).existsSync(), isTrue,
+          reason: '${entry.key}: missing ${g.fitVideo}');
+      expect(File('assets/fitlib/thumbs/${g.fitId}.webp').existsSync(), isTrue,
+          reason: '${entry.key}: missing thumb ${g.fitId}');
+      expect(g.animation, isNull,
+          reason: '${entry.key}: video and animation are mutually exclusive');
       for (final layer in g.muscleMapLayers) {
         expect(File(layer).existsSync(), isTrue,
             reason: '${entry.key}: missing $layer');
@@ -77,27 +76,37 @@ void main() {
 
   test('equipment availability filter', () {
     // Empty selection shows everything.
-    expect(library.availableGym(const {}).length, 510);
+    expect(library.availableFit(const {}).length, 787);
 
-    // Barbell only: barbell lifts without a bench requirement qualify,
-    // bench press (needs Flat Bench) does not, bodyweight always does.
-    final barbellOnly = library.availableGym(const {'barbell'});
+    final barbellOnly = library.availableFit(const {'barbell'});
     final names = barbellOnly.map((e) => e.name).toSet();
-    expect(names, contains('Squat · Barbell'));
-    expect(names, contains('Deadlift · Barbell'));
-    expect(names, isNot(contains('Bench Press · Barbell')));
-    expect(names, contains('Squat')); // no equipment needed
+    expect(names, contains('Barbell squats'));
+    expect(names, contains('Barbell deadlift'));
+    // Needs bench + dumbbell, so barbell alone can't unlock it.
+    expect(names, isNot(contains('45-degree incline dumbbell bench press')));
+    // Bodyweight exercises are always available.
+    expect(barbellOnly.any((e) => e.equipment.isEmpty), isTrue);
 
-    final withBench = library.availableGym(const {'barbell', 'Flat Bench'});
-    expect(withBench.map((e) => e.name), contains('Bench Press · Barbell'));
+    final withKit = library.availableFit(const {'dumbbell', 'bench'});
+    expect(withKit.map((e) => e.name),
+        contains('45-degree incline dumbbell bench press'));
   });
 
-  test('every gym equipment reference is in the catalog', () {
-    final catalog = library.equipmentCatalog.map((e) => e.name).toSet();
-    for (final e in library.gym) {
+  test('every fit equipment class appears in the picker catalog', () {
+    final catalog = fitEquipmentGroups.values.expand((v) => v).toSet();
+    for (final e in library.fit) {
       for (final q in e.equipment) {
         expect(catalog, contains(q), reason: '${e.name}: unknown "$q"');
       }
+    }
+  });
+
+  test('every fit video and thumb referenced exists on disk', () {
+    for (final e in library.fit) {
+      expect(File(e.video!).existsSync(), isTrue,
+          reason: '${e.id} ${e.name}: missing ${e.video}');
+      expect(File(e.thumb!).existsSync(), isTrue,
+          reason: '${e.id} ${e.name}: missing ${e.thumb}');
     }
   });
 

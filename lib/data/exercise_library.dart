@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show AssetManifest, rootBundle;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Bundled reference libraries — read-only asset data, nothing here touches
@@ -11,12 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Two sources share the [LibraryExercise] shape:
 /// - assets/library/  — 845 home/bodyweight exercises: instructions, muscle-map
 ///   overlay images, 365 Lottie animations.
-/// - assets/gymlib/   — 510 gym exercises: instructions, anatomical figure
-///   PNGs (target muscles highlighted), equipment requirements. Its
-///   equipment.json powers the my-equipment availability filter.
+/// - assets/fitlib/   — 787 gym exercises with real video demonstrations,
+///   step-by-step execution, form warnings, percentage-weighted muscle data
+///   and equipment classes (prepared by tools/prepare_fitlib.py). Drives the
+///   my-equipment availability filter.
 
 const _homeRoot = 'assets/library/';
-const _gymRoot = 'assets/gymlib/';
+const _fitRoot = 'assets/fitlib/';
 
 class LibraryMistake {
   final String title;
@@ -24,21 +25,40 @@ class LibraryMistake {
   const LibraryMistake({required this.title, required this.detail});
 }
 
-enum LibrarySource { home, gym }
+/// One muscle's share of the work, e.g. ("Latissimus Dorsi", 100).
+class MuscleShare {
+  final String name;
+  final String group;
+  final int pct;
+  const MuscleShare({required this.name, required this.group, required this.pct});
+}
+
+enum LibrarySource { home, fit }
 
 class LibraryExercise {
   final LibrarySource source;
   final int id;
   final String name;
+
+  /// Home: instruction prose. Fit: the descriptive intro paragraph.
   final String instructions;
   final List<String> primaryMuscles;
   final List<String> secondaryMuscles;
 
+  /// Fit source: full weighted muscle engagement, descending.
+  final List<MuscleShare> muscleShares;
+
   /// Home source: full asset paths, base body figure first, then overlays.
   final List<String> muscleMapLayers;
+
+  /// Fit source: numbered execution steps.
+  final List<String> steps;
   final List<String> formTips;
 
-  /// Gym source: equipment names required (empty = bodyweight, always doable).
+  /// Fit source: form warnings ("watch out for" bullets).
+  final List<String> warnings;
+
+  /// Fit source: required equipment classes (empty = bodyweight).
   final List<String> equipment;
   final List<String> breathing;
   final List<LibraryMistake> commonMistakes;
@@ -46,9 +66,10 @@ class LibraryExercise {
   /// Home source: full asset path of the Lottie animation, when one exists.
   final String? animation;
 
-  /// Gym source: full asset path of the anatomical figure PNG.
-  final String? image;
-  final String? demoVideo;
+  /// Fit source: looping demo video + list thumbnail asset paths.
+  final String? video;
+  final String? thumb;
+  final List<int> alternatives;
 
   const LibraryExercise({
     required this.source,
@@ -57,14 +78,18 @@ class LibraryExercise {
     required this.instructions,
     required this.primaryMuscles,
     required this.secondaryMuscles,
+    this.muscleShares = const [],
     this.muscleMapLayers = const [],
-    required this.formTips,
+    this.steps = const [],
+    this.formTips = const [],
+    this.warnings = const [],
     this.equipment = const [],
     this.breathing = const [],
     this.commonMistakes = const [],
     this.animation,
-    this.image,
-    this.demoVideo,
+    this.video,
+    this.thumb,
+    this.alternatives = const [],
   });
 
   factory LibraryExercise.fromHomeMap(Map<String, dynamic> m) {
@@ -89,69 +114,97 @@ class LibraryExercise {
       muscleMapLayers: layers,
       formTips: _strings(m['form_tips']),
       breathing: _strings(m['breathing']),
-      commonMistakes: _mistakes(m['common_mistakes']),
+      commonMistakes: (m['common_mistakes'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((x) => LibraryMistake(
+                title: x['title'] as String? ?? '',
+                detail: x['detail'] as String? ?? '',
+              ))
+          .toList(),
       animation: anim == null ? null : _homeRoot + anim,
-      demoVideo: m['demo_video'] as String?,
     );
   }
 
-  factory LibraryExercise.fromGymMap(Map<String, dynamic> m,
-      {required Set<String> imageIds}) {
-    final muscles = m['muscles'] as Map<String, dynamic>? ?? const {};
-    final equipment = m['equipment'] as Map<String, dynamic>? ?? const {};
+  /// Parses tools/prepare_fitlib.py output: {id, name, category, description,
+  /// steps, warnings, muscles: [{name, group, pct}], equipment, location,
+  /// alternatives}.
+  factory LibraryExercise.fromFitMap(Map<String, dynamic> m) {
     final id = (m['id'] as num?)?.toInt() ?? -1;
+    final shares = (m['muscles'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map((x) => MuscleShare(
+              name: x['name'] as String? ?? '',
+              group: x['group'] as String? ?? '',
+              pct: (x['pct'] as num?)?.toInt() ?? 0,
+            ))
+        .toList();
 
     return LibraryExercise(
-      source: LibrarySource.gym,
+      source: LibrarySource.fit,
       id: id,
       name: m['name'] as String? ?? '',
-      instructions: m['instructions'] as String? ?? '',
-      primaryMuscles: _strings(muscles['primary']),
-      secondaryMuscles: _strings(muscles['secondary']),
-      formTips: _strings(m['form_tips']),
-      equipment: _strings(equipment['all']),
-      breathing: _strings(m['breathing']),
-      image: imageIds.contains('$id') ? '${_gymRoot}images/$id.png' : null,
+      instructions: m['description'] as String? ?? '',
+      primaryMuscles: [for (final s in shares.where((s) => s.pct >= 50)) s.name],
+      secondaryMuscles: [
+        for (final s in shares.where((s) => s.pct < 50)) s.name
+      ],
+      muscleShares: shares,
+      steps: _strings(m['steps']),
+      warnings: _strings(m['warnings']),
+      equipment: _strings(m['equipment']),
+      alternatives: (m['alternatives'] as List? ?? const [])
+          .whereType<num>()
+          .map((n) => n.toInt())
+          .toList(),
+      video: '${_fitRoot}videos/$id.mp4',
+      thumb: '${_fitRoot}thumbs/$id.webp',
     );
   }
 
   static List<String> _strings(dynamic v) =>
       v is List ? v.whereType<String>().toList() : const [];
-
-  static List<LibraryMistake> _mistakes(dynamic v) => (v as List? ?? const [])
-      .whereType<Map<String, dynamic>>()
-      .map((x) => LibraryMistake(
-            title: x['title'] as String? ?? '',
-            detail: x['detail'] as String? ?? '',
-          ))
-      .toList();
 }
 
-/// One selectable piece of gym equipment (assets/gymlib/equipment.json).
-class GymEquipment {
-  final String name; // matches LibraryExercise.equipment entries
-  final String group;
-  final bool popular;
-  final int priority;
-
-  const GymEquipment({
-    required this.name,
-    required this.group,
-    required this.popular,
-    required this.priority,
-  });
-
-  factory GymEquipment.fromMap(Map<String, dynamic> m) => GymEquipment(
-        name: m['itemvalue'] as String? ?? '',
-        group: m['group'] as String? ?? 'Other',
-        popular: m['popular'] as bool? ?? false,
-        priority: (m['priority'] as num?)?.toInt() ?? 999,
-      );
-}
+/// Equipment classes the fit library resolves to, grouped for the picker.
+/// Class names must match tools/prepare_fitlib.py output exactly.
+const fitEquipmentGroups = <String, List<String>>{
+  'Free weights': ['barbell', 'dumbbell', 'kettlebell', 'ankle weights'],
+  'Machines & stations': [
+    'cable',
+    'machine',
+    'smith machine',
+    'leg press',
+    'hack squat machine',
+    'assisted machine',
+    'cardio machine',
+  ],
+  'Bars & benches': [
+    'pull-up bar',
+    'dip bars',
+    "captain's chair",
+    'bench',
+    'hyperextension bench',
+    'push-up bars',
+  ],
+  'Accessories': [
+    'band',
+    'trx',
+    'medicine ball',
+    'stability ball',
+    'plyo box',
+    'jump rope',
+    'ab wheel',
+    'battle ropes',
+    'bosu',
+    'sledgehammer',
+    'hand gripper',
+    'bicycle',
+  ],
+};
 
 /// Collapses a name for lookup: lowercase, alphanumeric words only, with a
 /// few gym-shorthand tokens expanded so e.g. "DB Lateral Raise" can meet
-/// "Lateral Raise · Dumbbell" halfway on the token level.
+/// "Dumbbell lateral raises" halfway on the token level.
 String normalizeExerciseName(String name) {
   const expand = {'db': 'dumbbell', 'bb': 'barbell', 'bw': 'bodyweight'};
   return name
@@ -165,105 +218,65 @@ String normalizeExerciseName(String name) {
 
 class ExerciseLibrary {
   final List<LibraryExercise> home;
-  final List<LibraryExercise> gym;
-  final List<GymEquipment> equipmentCatalog;
+  final List<LibraryExercise> fit;
   final Map<String, LibraryExercise> _byName;
+  final Map<int, LibraryExercise> _fitById;
 
-  ExerciseLibrary(
-      {required this.home, required this.gym, required this.equipmentCatalog})
-      : _byName = {} {
-    // Name-collision priority: gym entries beat home ones (they match this
-    // app's lifts), except a home entry with an animation beats a static or
-    // figure-less gym entry — a moving figure teaches more.
+  ExerciseLibrary({required this.home, required this.fit})
+      : _byName = {},
+        _fitById = {for (final e in fit) e.id: e} {
+    // Name-collision priority: fit entries (real video) beat home ones.
     for (final e in home) {
       _byName[normalizeExerciseName(e.name)] = e;
     }
-    for (final e in gym) {
-      final key = normalizeExerciseName(e.name);
-      final existing = _byName[key];
-      if (existing == null || existing.animation == null) {
-        _byName[key] = e;
-      }
+    for (final e in fit) {
+      _byName[normalizeExerciseName(e.name)] = e;
     }
   }
 
-  LibraryExercise? gymById(int id) {
-    for (final e in gym) {
-      if (e.id == id) return e;
-    }
-    return null;
-  }
+  LibraryExercise? fitById(int id) => _fitById[id];
 
   /// Exact match on the normalized name — used so exercises the owner adds
   /// later pick up library info automatically when the names line up.
   LibraryExercise? findByName(String name) =>
       _byName[normalizeExerciseName(name)];
 
-  /// Equipment groups in catalog order, for the my-equipment picker.
-  Map<String, List<GymEquipment>> get equipmentByGroup {
-    final sorted = [...equipmentCatalog]
-      ..sort((a, b) => a.priority.compareTo(b.priority));
-    final out = <String, List<GymEquipment>>{};
-    for (final e in sorted) {
-      out.putIfAbsent(e.group, () => []).add(e);
-    }
-    return out;
-  }
-
-  /// Gym exercises doable with [owned] equipment (empty selection = show
+  /// Fit exercises doable with [owned] equipment (empty selection = show
   /// everything, so the filter never hides the library before it's set up).
-  List<LibraryExercise> availableGym(Set<String> owned) => owned.isEmpty
-      ? gym
-      : gym.where((e) => e.equipment.every(owned.contains)).toList();
+  List<LibraryExercise> availableFit(Set<String> owned) => owned.isEmpty
+      ? fit
+      : fit.where((e) => e.equipment.every(owned.contains)).toList();
 }
 
 class _RawLibrary {
   final String homeJson;
-  final String gymJson;
-  final String equipmentJson;
-  final Set<String> imageIds;
-  const _RawLibrary(
-      this.homeJson, this.gymJson, this.equipmentJson, this.imageIds);
+  final String fitJson;
+  const _RawLibrary(this.homeJson, this.fitJson);
 }
 
-/// Top-level so it can run on a background isolate via [compute] — ~2 MB of
+/// Top-level so it can run on a background isolate via [compute] — ~3 MB of
 /// JSON shouldn't be parsed on the UI thread.
 ExerciseLibrary _parseLibraries(_RawLibrary raw) {
   final home = (jsonDecode(raw.homeJson) as List)
       .whereType<Map<String, dynamic>>()
       .map(LibraryExercise.fromHomeMap)
       .toList();
-  final gym = (jsonDecode(raw.gymJson) as List)
+  final fit = (jsonDecode(raw.fitJson) as List)
       .whereType<Map<String, dynamic>>()
-      .map((m) => LibraryExercise.fromGymMap(m, imageIds: raw.imageIds))
+      .map(LibraryExercise.fromFitMap)
       .toList();
-  final equipment = (jsonDecode(raw.equipmentJson) as List)
-      .whereType<Map<String, dynamic>>()
-      .map(GymEquipment.fromMap)
-      .toList();
-  return ExerciseLibrary(home: home, gym: gym, equipmentCatalog: equipment);
+  return ExerciseLibrary(home: home, fit: fit);
 }
 
 /// Test seam: parse from strings without the asset bundle.
 ExerciseLibrary parseExerciseLibraries({
   required String homeJson,
-  required String gymJson,
-  required String equipmentJson,
-  required Set<String> imageIds,
+  required String fitJson,
 }) =>
-    _parseLibraries(_RawLibrary(homeJson, gymJson, equipmentJson, imageIds));
+    _parseLibraries(_RawLibrary(homeJson, fitJson));
 
 final exerciseLibraryProvider = FutureProvider<ExerciseLibrary>((ref) async {
   final home = await rootBundle.loadString('${_homeRoot}exercises.json');
-  final gym = await rootBundle.loadString('${_gymRoot}exercises.json');
-  final equipment = await rootBundle.loadString('${_gymRoot}equipment.json');
-  // The asset manifest knows which of the gym exercises have a figure.
-  final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-  final imageIds = manifest
-      .listAssets()
-      .where((a) => a.startsWith('${_gymRoot}images/'))
-      .map((a) => a.split('/').last.replaceAll('.png', ''))
-      .toSet();
-  return compute(
-      _parseLibraries, _RawLibrary(home, gym, equipment, imageIds));
+  final fit = await rootBundle.loadString('${_fitRoot}exercises.json');
+  return compute(_parseLibraries, _RawLibrary(home, fit));
 });

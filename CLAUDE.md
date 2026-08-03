@@ -43,10 +43,12 @@ weekly_reports. Rest time is DERIVED from consecutive set timestamps, not stored
 - `lib/main.dart` — app entry
 - `assets/library/` — bundled home/bodyweight reference library (845 exercises,
   muscle-map images, 365 Lottie animations).
-- `assets/gymlib/` — bundled gym library (510 exercises, anatomical figure PNGs,
-  equipment catalog driving the my-equipment filter). Both libraries load via
-  `lib/data/exercise_library.dart`; hand-written guides for the seeded lifts live
-  in `lib/data/exercise_guides.dart`, rendered by
+- `assets/fitlib/` — bundled gym library (787 exercises, looping video demos,
+  execution steps + warnings, weighted muscle data, equipment classes driving
+  the my-equipment filter). Data prepared by `tools/prepare_fitlib.py`; videos
+  re-encoded once via `.github/workflows/encode_media.yml`. Both libraries load
+  via `lib/data/exercise_library.dart`; hand-written guides for the seeded lifts
+  live in `lib/data/exercise_guides.dart`, rendered by
   `lib/widgets/exercise_info_sheet.dart`; browse/add UI in
   `lib/screens/library_screen.dart`.
 

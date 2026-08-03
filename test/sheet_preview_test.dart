@@ -84,11 +84,11 @@ void main() {
     await dump(
         tester,
         const Exercise(
-            id: 'custom_hack',
-            name: 'Hack Squat · Machine',
-            primaryMuscle: 'Quads',
+            id: 'custom_pushdown',
+            name: 'Triceps pushdown',
+            primaryMuscle: 'Triceps',
             repRangeLow: 8,
             repRangeHigh: 12),
-        'hack_squat_gym_fallback');
+        'pushdown_fit_fallback');
   });
 }

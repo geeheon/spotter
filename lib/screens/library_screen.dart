@@ -6,8 +6,8 @@ import '../models/models.dart';
 import '../state/providers.dart';
 import '../widgets/exercise_info_sheet.dart';
 
-/// Browser for the bundled gym library, filtered to what the owner's
-/// selected equipment allows. Tap a row for the full how-to sheet; the +
+/// Browser for the bundled fit library (video-demo gym exercises), filtered
+/// to what the owner's selected equipment allows. Tap a row for the full how-to sheet; the +
 /// button copies the exercise into `users/{uid}/exercises` so it can be
 /// swapped into workouts.
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -40,7 +40,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     List<LibraryExercise> shown = const [];
     var total = 0;
     if (lib != null) {
-      final available = lib.availableGym(owned);
+      final available = lib.availableFit(owned);
       total = available.length;
       final q = normalizeExerciseName(_search.text);
       shown = q.isEmpty
@@ -118,10 +118,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
         clipBehavior: Clip.antiAlias,
         padding: const EdgeInsets.all(2),
-        child: e.image == null
+        child: e.thumb == null
             ? Icon(Icons.fitness_center,
                 size: 22, color: theme.colorScheme.onSurfaceVariant)
-            : Image.asset(e.image!,
+            : Image.asset(e.thumb!,
                 fit: BoxFit.contain,
                 errorBuilder: (_, _, _) => const SizedBox.shrink()),
       ),
@@ -156,9 +156,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       repRangeLow: 8,
       repRangeHigh: 12,
       loadType: _loadTypeFor(e.equipment),
-      bodyweight: e.equipment.isEmpty ||
-          e.equipment.every((q) =>
-              q.contains('Bar') || q.contains('Chair') || q.contains('Bench')),
+      bodyweight: e.equipment.isEmpty || e.equipment.every(_bodyweightRigs.contains),
     );
     ref.read(dbProvider).exercises.doc(id).set(exercise.toMap());
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -166,22 +164,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         duration: const Duration(seconds: 2)));
   }
 
+  static const _bodyweightRigs = {
+    'pull-up bar', 'dip bars', "captain's chair", 'bench',
+    'hyperextension bench', 'push-up bars', 'plyo box',
+  };
+
   LoadType _loadTypeFor(List<String> equipment) {
-    final all = equipment.join(' ').toLowerCase();
-    if (all.isEmpty) return LoadType.bodyweight;
-    if (all.contains('barbell') || all.contains('smith')) {
-      return LoadType.barbell;
-    }
-    if (all.contains('dumbbell') || all.contains('kettlebell')) {
-      return LoadType.dumbbell;
-    }
-    if (all.contains('cable')) return LoadType.cable;
-    if (all.contains('pull-up bar') ||
-        all.contains('dip machine') ||
-        all.contains("captain's chair") ||
-        all.contains('hyperextension')) {
+    if (equipment.isEmpty || equipment.every(_bodyweightRigs.contains)) {
       return LoadType.bodyweight;
     }
+    if (equipment.contains('barbell') || equipment.contains('smith machine')) {
+      return LoadType.barbell;
+    }
+    if (equipment.contains('dumbbell') || equipment.contains('kettlebell')) {
+      return LoadType.dumbbell;
+    }
+    if (equipment.contains('cable')) return LoadType.cable;
     return LoadType.machine;
   }
 }
@@ -218,8 +216,7 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
           height: 300, child: Center(child: CircularProgressIndicator()));
     }
     final selected = _selected ??= eq.gymItems.toSet();
-    final groups = lib.equipmentByGroup;
-    final available = lib.availableGym(selected).length;
+    final available = lib.availableFit(selected).length;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -242,10 +239,10 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
-                for (final entry in groups.entries) ...[
+                for (final entry in fitEquipmentGroups.entries) ...[
                   Padding(
                     padding: const EdgeInsets.only(top: 18, bottom: 8),
-                    child: Text(_groupLabel(entry.key).toUpperCase(),
+                    child: Text(entry.key.toUpperCase(),
                         style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.primary,
                             letterSpacing: 1.2)),
@@ -256,11 +253,11 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
                     children: [
                       for (final item in entry.value)
                         FilterChip(
-                          label: Text(_itemLabel(item.name)),
-                          selected: selected.contains(item.name),
+                          label: Text(_itemLabel(item)),
+                          selected: selected.contains(item),
                           onSelected: (v) => setState(() => v
-                              ? selected.add(item.name)
-                              : selected.remove(item.name)),
+                              ? selected.add(item)
+                              : selected.remove(item)),
                         ),
                     ],
                   ),
@@ -292,16 +289,8 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
     Navigator.of(context).pop();
   }
 
-  String _groupLabel(String group) => switch (group) {
-        'Bar&Benches' => 'Bars & benches',
-        _ => group,
-      };
-
-  /// Some catalog names are lowercase ("dumbbell", "leg curl machine").
-  String _itemLabel(String name) => name[0] == name[0].toUpperCase()
-      ? name
-      : name
-          .split(' ')
-          .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
-          .join(' ');
+  /// Class names are lowercase ("dumbbell", "smith machine") — show them
+  /// capitalized ("Dumbbell", "Smith machine").
+  String _itemLabel(String name) =>
+      name[0].toUpperCase() + name.substring(1);
 }

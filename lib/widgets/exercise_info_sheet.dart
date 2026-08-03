@@ -5,6 +5,7 @@ import 'package:lottie/lottie.dart';
 import '../data/exercise_guides.dart';
 import '../data/exercise_library.dart';
 import '../models/models.dart';
+import 'loop_video.dart';
 
 /// "How to do it" sheet for an exercise: figure (animated or anatomical),
 /// muscle targeting, steps, form tips, common mistakes and breathing.
@@ -54,36 +55,49 @@ class _SheetScroll extends InheritedWidget {
 
 /// One shape for every source so the sheet renders them identically.
 class _Info {
+  final String? video; // looping demo clip (fit library)
+  final String? thumb; // still shown while the video spins up
   final String? animation; // Lottie asset (home library)
-  final String? image; // anatomical figure PNG (gym library)
   final List<String> mapLayers;
   final List<String> primary;
   final List<String> secondary;
+  final List<MuscleShare> shares; // weighted engagement (fit library)
   final List<String> equipment;
+  final String about;
   final List<String> steps;
   final List<String> tips;
+  final List<String> warnings;
   final List<LibraryMistake> mistakes;
   final List<String> breathing;
 
   const _Info({
+    this.video,
+    this.thumb,
     this.animation,
-    this.image,
     this.mapLayers = const [],
     this.primary = const [],
     this.secondary = const [],
+    this.shares = const [],
     this.equipment = const [],
+    this.about = '',
     this.steps = const [],
     this.tips = const [],
+    this.warnings = const [],
     this.mistakes = const [],
     this.breathing = const [],
   });
 
   factory _Info.fromGuide(ExerciseGuide g) => _Info(
+        video: g.fitVideo,
+        thumb: g.fitId == null
+            ? null
+            : 'assets/fitlib/thumbs/${g.fitId}.webp',
         animation: g.animation,
-        image: g.gymImage,
-        // The gym figure already shows the muscles — the overlay diagram is
-        // only worth its space when there is no figure.
-        mapLayers: g.gymImage == null ? g.muscleMapLayers : const [],
+        // The video shows the movement — the overlay diagram is only worth
+        // its space when there is no moving figure at all.
+        mapLayers: g.fitVideo == null && g.animation == null
+            ? g.muscleMapLayers
+            : const [],
         primary: g.primary.map(_pretty).toList(),
         secondary: g.secondary.map(_pretty).toList(),
         steps: g.steps,
@@ -93,18 +107,25 @@ class _Info {
       );
 
   factory _Info.fromLibrary(LibraryExercise e) => _Info(
+        video: e.video,
+        thumb: e.thumb,
         animation: e.animation,
-        image: e.image,
-        mapLayers: e.image == null ? e.muscleMapLayers : const [],
+        mapLayers:
+            e.video == null && e.animation == null ? e.muscleMapLayers : const [],
         primary: e.primaryMuscles,
         secondary: e.secondaryMuscles,
+        shares: e.muscleShares,
         equipment: e.equipment,
-        steps: e.instructions
-            .split(RegExp(r'\n+'))
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toList(),
+        about: e.source == LibrarySource.fit ? e.instructions : '',
+        steps: e.source == LibrarySource.fit
+            ? e.steps
+            : e.instructions
+                .split(RegExp(r'\n+'))
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList(),
         tips: e.formTips,
+        warnings: e.warnings,
         mistakes: e.commonMistakes,
         breathing: e.breathing,
       );
@@ -187,24 +208,22 @@ class _ExerciseInfoBody extends ConsumerWidget {
 }
 
 List<Widget> _sections(ThemeData theme, _Info info) => [
-      // Figures are drawn for a light canvas, so they sit on a white card
-      // in both themes. Moving figure first when one exists, otherwise the
-      // gym library's anatomical figure (muscles highlighted in red).
-      if (info.animation != null)
+      // Figures and clips are drawn on white, so they sit on a white card in
+      // both themes. Real video demo first, then a Lottie figure if that's
+      // all the source has. The clips are portrait (~0.6 AR) — fixed height,
+      // letterboxed by the matching white background.
+      if (info.video != null)
+        _lightCard(
+          SizedBox(
+            height: 320,
+            child: LoopVideo(asset: info.video!, thumb: info.thumb),
+          ),
+        )
+      else if (info.animation != null)
         _lightCard(
           AspectRatio(
             aspectRatio: 480 / 420,
             child: Lottie.asset(info.animation!,
-                errorBuilder: (_, _, _) => const SizedBox.shrink()),
-          ),
-        )
-      else if (info.image != null)
-        _lightCard(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Image.asset(info.image!,
-                height: 220,
-                fit: BoxFit.contain,
                 errorBuilder: (_, _, _) => const SizedBox.shrink()),
           ),
         ),
@@ -233,7 +252,26 @@ List<Widget> _sections(ThemeData theme, _Info info) => [
           ),
         ),
       ],
-      if (info.primary.isNotEmpty || info.secondary.isNotEmpty)
+      if (info.about.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(info.about, style: theme.textTheme.bodyMedium),
+        ),
+      // Weighted engagement when the source has it (chip label carries the
+      // percentage); plain primary/secondary chips otherwise.
+      if (info.shares.isNotEmpty)
+        _section(theme, 'Muscles', [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final s in info.shares)
+                _muscleChip(theme, '${s.name} · ${s.pct}%',
+                    primary: s.pct >= 50),
+            ],
+          ),
+        ])
+      else if (info.primary.isNotEmpty || info.secondary.isNotEmpty)
         _section(theme, 'Muscles', [
           Wrap(
             spacing: 8,
@@ -283,6 +321,9 @@ List<Widget> _sections(ThemeData theme, _Info info) => [
               ),
             ),
         ]),
+      if (info.warnings.isNotEmpty)
+        _section(theme, 'Watch out for',
+            [for (final w in info.warnings) _bullet(theme, w)]),
       if (info.breathing.isNotEmpty)
         _section(theme, 'Breathing',
             [for (final b in info.breathing) _bullet(theme, b)]),
