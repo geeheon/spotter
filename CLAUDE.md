@@ -41,6 +41,10 @@ weekly_reports. Rest time is DERIVED from consecutive set timestamps, not stored
 - `lib/state/` — Riverpod providers
 - `lib/screens/` — UI (today, active_workout, history, settings)
 - `lib/main.dart` — app entry
+- `assets/library/` — bundled reference library (845 exercises, muscle-map images,
+  365 Lottie animations). Loaded by `lib/data/exercise_library.dart`; hand-written
+  guides for the seeded gym lifts live in `lib/data/exercise_guides.dart`, rendered
+  by `lib/widgets/exercise_info_sheet.dart`.
 
 ## Guardrails
 - Print `✅ [step]` after each major step. Stop + ask before deleting files, schema changes, or

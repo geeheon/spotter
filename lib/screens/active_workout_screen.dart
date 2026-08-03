@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../coaching/set_cue.dart';
 import '../data/exercise_cues.dart';
+import '../widgets/exercise_info_sheet.dart';
 import '../data/history.dart';
 import '../engine/engine.dart';
 import '../models/models.dart';
@@ -317,7 +318,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                     onSkip: () => _toggleSkip(currentId, !isSkipped),
                     onSwap: () => _swapExercise(currentId, currentExId),
                     onUndoSwap:
-                        isSwapped ? () => _swapExercise(currentId, null) : null),
+                        isSwapped ? () => _swapExercise(currentId, null) : null,
+                    onInfo: currentEx == null
+                        ? null
+                        : () => showExerciseInfoSheet(context, currentEx)),
                 if (isSkipped) _skippedNotice(theme),
                 if (cue != null) ...[
                   const SizedBox(height: 6),
@@ -418,6 +422,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     required VoidCallback onSkip,
     required VoidCallback onSwap,
     VoidCallback? onUndoSwap,
+    VoidCallback? onInfo,
   }) {
     final reps = slot.repLow == slot.repHigh
         ? '${slot.repLow}'
@@ -441,6 +446,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             Text('${slot.sets} × $reps',
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            if (onInfo != null)
+              IconButton(
+                tooltip: 'How to do it',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.info_outline,
+                    size: 20, color: theme.colorScheme.onSurfaceVariant),
+                onPressed: onInfo,
+              ),
             PopupMenuButton<String>(
               tooltip: 'Exercise options',
               onSelected: (v) => switch (v) {

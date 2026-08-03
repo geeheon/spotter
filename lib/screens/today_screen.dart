@@ -6,6 +6,7 @@ import '../engine/engine.dart';
 import '../models/models.dart';
 import '../state/providers.dart';
 import '../theme.dart';
+import '../widgets/exercise_info_sheet.dart';
 import 'active_workout_screen.dart';
 
 class TodayScreen extends ConsumerWidget {
@@ -162,25 +163,33 @@ class _SlotTile extends StatelessWidget {
     }
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name,
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600)),
-                  Text('${slot.sets} sets of $reps reps',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant)),
-                ],
+      clipBehavior: Clip.antiAlias,
+      // Tap for the how-to sheet: animation, muscle map, form notes.
+      child: InkWell(
+        onTap: exercise == null
+            ? null
+            : () => showExerciseInfoSheet(context, exercise!),
+        child: Padding(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name,
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600)),
+                    Text('${slot.sets} sets of $reps reps',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant)),
+                  ],
+                ),
               ),
-            ),
-            _recommendation(theme, rec, last),
-          ],
+              _recommendation(theme, rec, last),
+            ],
+          ),
         ),
       ),
     );
