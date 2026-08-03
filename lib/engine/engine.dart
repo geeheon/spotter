@@ -8,5 +8,6 @@ export 'metrics.dart';
 export 'exercise_summary.dart';
 export 'trends.dart';
 export 'warmup.dart';
+export 'cooldown.dart';
 export 'plates.dart';
 export 'autoregulation.dart';

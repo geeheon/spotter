@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/cooldown_stretches.dart';
 import '../data/history.dart';
 import '../engine/engine.dart';
 import '../models/models.dart';
 import '../theme.dart';
+import 'cooldown_sheet.dart';
 
 /// Everything the finish sheet shows, precomputed by the caller.
 class WorkoutSummaryData {
@@ -145,20 +147,23 @@ WorkoutSummaryData buildWorkoutSummary({
 }
 
 /// Shows the end-of-session summary. Resolves to a [SummarySheetResult] when
-/// the lifter saves, or null to keep training.
+/// the lifter saves, or null to keep training. [stretches] (when non-empty)
+/// offers a guided cool-down for the muscles this session trained.
 Future<SummarySheetResult?> showWorkoutSummarySheet(
-    BuildContext context, WorkoutSummaryData data) {
+    BuildContext context, WorkoutSummaryData data,
+    {List<CooldownStretch> stretches = const []}) {
   return showModalBottomSheet<SummarySheetResult>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _SummarySheet(data: data),
+    builder: (_) => _SummarySheet(data: data, stretches: stretches),
   );
 }
 
 class _SummarySheet extends StatefulWidget {
   final WorkoutSummaryData data;
-  const _SummarySheet({required this.data});
+  final List<CooldownStretch> stretches;
+  const _SummarySheet({required this.data, this.stretches = const []});
 
   @override
   State<_SummarySheet> createState() => _SummarySheetState();
@@ -267,6 +272,44 @@ class _SummarySheetState extends State<_SummarySheet> {
                   ],
                 ),
               )),
+          if (widget.stretches.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.self_improvement, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Cool-down',
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w600)),
+                        Text(
+                          '${widget.stretches.length} stretches for '
+                          "today's muscles · ~"
+                          '${(widget.stretches.length * cooldownHoldSeconds / 60).ceil()} min',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonal(
+                    onPressed: () =>
+                        showCooldownSheet(context, widget.stretches),
+                    child: const Text('Start'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _notes,

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../coaching/set_cue.dart';
+import '../data/cooldown_stretches.dart';
 import '../data/exercise_cues.dart';
 import '../data/exercise_library.dart';
 import '../widgets/exercise_info_sheet.dart';
@@ -1486,7 +1487,25 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       skipped: _workout?.skipped ?? const [],
       swaps: _workout?.swaps ?? const {},
     );
-    final result = await showWorkoutSummarySheet(context, summary);
+
+    // Cool-down: stretches matched to what this session actually trained.
+    final setsPerMuscle = <String, int>{};
+    for (final s in allSets) {
+      final m = exMap[s.exerciseId]?.primaryMuscle ?? '';
+      if (m.isEmpty) continue;
+      setsPerMuscle[m] = (setsPerMuscle[m] ?? 0) + 1;
+    }
+    var stretches = const <CooldownStretch>[];
+    try {
+      final lib = await ref.read(exerciseLibraryProvider.future);
+      stretches = cooldownStretchesFor(cooldownRegions(setsPerMuscle), lib);
+    } catch (_) {
+      // No library, no cool-down card — the finish flow works regardless.
+    }
+    if (!context.mounted) return;
+
+    final result =
+        await showWorkoutSummarySheet(context, summary, stretches: stretches);
     if (result == null || !context.mounted) return; // keep training
 
     db.finishWorkout(widget.workoutId, notes: result.notes);
