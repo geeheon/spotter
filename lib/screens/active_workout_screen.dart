@@ -704,7 +704,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                     style:
                         TextStyle(color: theme.colorScheme.onSurfaceVariant))),
             Expanded(
-              child: Text('${fmtKg(s.weightKg)} kg × ${s.reps}',
+              child: Text(
+                  s.durationSec != null
+                      ? '${(s.durationSec! / 60).round()} min'
+                      : '${fmtKg(s.weightKg)} kg × ${s.reps}',
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w600)),
             ),
@@ -736,6 +739,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       initialReps: s.reps,
       increment: ex?.incrementKg ?? 2.5,
       bodyweight: ex?.bodyweight ?? false,
+      cardio: ex?.cardio ?? false,
+      initialDurationMin:
+          s.durationSec != null ? (s.durationSec! / 60).round() : 20,
       initialRpe: s.rpe,
       confirmLabel: 'Save changes',
     );
@@ -752,6 +758,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             reps: result.reps,
             weightKg: result.weight,
             rpe: result.rpe,
+            durationSec: result.durationSec,
             startedAt: s.startedAt,
             loggedAt: s.loggedAt,
           ),
@@ -1188,6 +1195,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       initialReps: initialReps,
       increment: ex?.incrementKg ?? 2.5,
       bodyweight: ex?.bodyweight ?? false,
+      cardio: ex?.cardio ?? false,
+      initialDurationMin: exSets.isNotEmpty && exSets.last.durationSec != null
+          ? (exSets.last.durationSec! / 60).round()
+          : 20,
     );
     if (result == null || !context.mounted) return;
     await _saveSet(context, slot, ex, result, started);
@@ -1238,6 +1249,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           parsed.reps ?? (exSets.isNotEmpty ? exSets.last.reps : slot.repHigh),
       increment: ex?.incrementKg ?? 2.5,
       bodyweight: ex?.bodyweight ?? false,
+      cardio: ex?.cardio ?? false,
       initialRpe: parsed.rpe,
     );
     if (result == null || !context.mounted) return;
@@ -1285,6 +1297,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       reps: result.reps,
       weightKg: result.weight,
       rpe: result.rpe,
+      durationSec: result.durationSec,
       startedAt: started,
       loggedAt: DateTime.now(),
     );
@@ -1331,6 +1344,11 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   /// The rule-based one-liner for the sets logged so far on [slot].
   String _composeCue(ProgramSlot slot, Exercise? ex, List<WorkoutSet> exSets,
       {bool isPr = false}) {
+    // Cardio has no reps/weight for the strength pipeline to reason about.
+    if (ex?.cardio == true) {
+      final min = ((exSets.last.durationSec ?? 0) / 60).round();
+      return '$min min of ${ex!.name} in the book — nice work.';
+    }
     final exId = ex?.id ?? slot.exerciseId;
     final goal = ref.read(profileProvider).value?.goal ?? Goal.both;
     final ctx = _historyContext(

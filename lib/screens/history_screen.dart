@@ -525,7 +525,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       }
     }
 
-    final asc = entries.take(20).toList().reversed.toList();
+    final asc = entries.take(60).toList().reversed.toList();
+    final smoothed = _smoothedBodyweight(asc);
+    final weekly = _weeklyBodyweightChanges(entries);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -570,20 +572,33 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               if (asc.length >= 2) ...[
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 56,
+                  height: 72,
                   child: LineChart(LineChartData(
                     gridData: const FlGridData(show: false),
                     titlesData: const FlTitlesData(show: false),
                     borderData: FlBorderData(show: false),
                     lineTouchData: const LineTouchData(enabled: false),
                     lineBarsData: [
+                      // Raw daily weigh-ins, faded: scale noise.
                       LineChartBarData(
                         spots: [
                           for (var i = 0; i < asc.length; i++)
                             FlSpot(i.toDouble(), asc[i].kg),
                         ],
+                        isCurved: false,
+                        barWidth: 1.5,
+                        color: theme.colorScheme.primary
+                            .withValues(alpha: 0.35),
+                        dotData: const FlDotData(show: false),
+                      ),
+                      // 7-day moving average: the actual trend.
+                      LineChartBarData(
+                        spots: [
+                          for (var i = 0; i < smoothed.length; i++)
+                            FlSpot(i.toDouble(), smoothed[i]),
+                        ],
                         isCurved: true,
-                        barWidth: 2,
+                        barWidth: 2.5,
                         color: theme.colorScheme.primary,
                         dotData: const FlDotData(show: false),
                       ),
@@ -591,11 +606,121 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   )),
                 ),
               ],
+              if (weekly.length >= 2) ...[
+                const SizedBox(height: 14),
+                Text('Change per week (kg)',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant)),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 80,
+                  child: _weeklyChangeChart(theme, weekly),
+                ),
+              ],
             ],
           ],
         ),
       ),
     );
+  }
+
+  /// 7-day trailing moving average over the ascending weigh-in list — daily
+  /// scale readings are noise; this line is the number that tells the truth.
+  List<double> _smoothedBodyweight(List<BodyweightEntry> asc) {
+    final out = <double>[];
+    for (var i = 0; i < asc.length; i++) {
+      final windowStart = asc[i].date.subtract(const Duration(days: 7));
+      var sum = 0.0;
+      var n = 0;
+      for (var j = i; j >= 0 && asc[j].date.isAfter(windowStart); j--) {
+        sum += asc[j].kg;
+        n++;
+      }
+      out.add(sum / n);
+    }
+    return out;
+  }
+
+  /// Week-over-week change in average bodyweight, oldest → newest, capped at
+  /// the last 8 deltas. Weeks with no weigh-in simply don't produce a bar.
+  List<({DateTime weekStart, double delta})> _weeklyBodyweightChanges(
+      List<BodyweightEntry> entries) {
+    final byWeek = <DateTime, List<double>>{};
+    for (final e in entries) {
+      byWeek.putIfAbsent(mondayOf(e.date), () => []).add(e.kg);
+    }
+    final weeks = byWeek.keys.toList()..sort();
+    final out = <({DateTime weekStart, double delta})>[];
+    for (var i = 1; i < weeks.length; i++) {
+      double avg(DateTime w) =>
+          byWeek[w]!.reduce((a, b) => a + b) / byWeek[w]!.length;
+      out.add((
+        weekStart: weeks[i],
+        delta: avg(weeks[i]) - avg(weeks[i - 1]),
+      ));
+    }
+    return out.length > 8 ? out.sublist(out.length - 8) : out;
+  }
+
+  Widget _weeklyChangeChart(
+      ThemeData theme, List<({DateTime weekStart, double delta})> weekly) {
+    var maxAbs = 0.0;
+    for (final w in weekly) {
+      if (w.delta.abs() > maxAbs) maxAbs = w.delta.abs();
+    }
+    maxAbs = maxAbs < 0.5 ? 0.5 : maxAbs;
+    return BarChart(BarChartData(
+      maxY: maxAbs * 1.2,
+      minY: -maxAbs * 1.2,
+      gridData: const FlGridData(show: false),
+      borderData: FlBorderData(show: false),
+      titlesData: FlTitlesData(
+        leftTitles: const AxisTitles(),
+        topTitles: const AxisTitles(),
+        rightTitles: const AxisTitles(),
+        bottomTitles: AxisTitles(
+          sideTitles: SideTitles(
+            showTitles: true,
+            reservedSize: 20,
+            getTitlesWidget: (v, meta) {
+              final i = v.toInt();
+              if (i < 0 || i >= weekly.length) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  DateFormat('d/M').format(weekly[i].weekStart),
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      barTouchData: BarTouchData(
+        touchTooltipData: BarTouchTooltipData(
+          getTooltipColor: (_) => theme.colorScheme.inverseSurface,
+          getTooltipItem: (group, _, rod, _) => BarTooltipItem(
+            '${rod.toY >= 0 ? '+' : '−'}${rod.toY.abs().toStringAsFixed(1)} kg',
+            theme.textTheme.labelMedium!
+                .copyWith(color: theme.colorScheme.onInverseSurface),
+          ),
+        ),
+      ),
+      barGroups: [
+        for (var i = 0; i < weekly.length; i++)
+          BarChartGroupData(x: i, barRods: [
+            BarChartRodData(
+              toY: double.parse(weekly[i].delta.toStringAsFixed(2)),
+              width: 14,
+              borderRadius: BorderRadius.circular(3),
+              color: weekly[i].delta <= 0
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.primary.withValues(alpha: 0.45),
+            ),
+          ]),
+      ],
+    ));
   }
 
   Future<void> _logBodyweight() async {

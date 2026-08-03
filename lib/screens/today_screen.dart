@@ -60,6 +60,11 @@ class TodayScreen extends ConsumerWidget {
                         color: theme.colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 10),
                 _streakChip(theme, thisWeek, goalDays),
+                if (sessions != null) ...[
+                  const SizedBox(height: 8),
+                  _neglectedChip(
+                      theme, neglectedMuscles(sessions, exMap, DateTime.now())),
+                ],
                 const SizedBox(height: 12),
                 ...shownDay.slots.map((slot) => _SlotTile(
                       slot: slot,
@@ -83,6 +88,36 @@ class TodayScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Rule-based coverage nudge: muscles that were getting regular work but
+  /// have gone a week untouched. Hidden when coverage is balanced.
+  Widget _neglectedChip(ThemeData theme, List<String> muscles) {
+    if (muscles.isEmpty) return const SizedBox.shrink();
+    final color = SpotterColors.caution;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.hourglass_empty, size: 18, color: color),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Not trained in 7+ days: ${muscles.take(3).join(', ')}',
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: color, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -209,10 +244,16 @@ class _SlotTile extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(exercise?.bodyweight == true ? 'body wt' : 'first time',
+          Text(
+              exercise?.cardio == true
+                  ? 'cardio'
+                  : exercise?.bodyweight == true
+                      ? 'body wt'
+                      : 'first time',
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w600)),
-          if (last == null) Text('no history', style: muted),
+          if (last == null && exercise?.cardio != true)
+            Text('no history', style: muted),
         ],
       );
     }

@@ -140,9 +140,11 @@ class _SessionDetailSheet extends StatelessWidget {
             const SizedBox(height: 4),
             ...session.setsFor(exId).asMap().entries.map((e) {
               final s = e.value;
-              final label = s.weightKg == 0
-                  ? '${s.reps} reps'
-                  : '${fmtKg(s.weightKg)} kg × ${s.reps}';
+              final label = s.durationSec != null
+                  ? '${(s.durationSec! / 60).round()} min'
+                  : s.weightKg == 0
+                      ? '${s.reps} reps'
+                      : '${fmtKg(s.weightKg)} kg × ${s.reps}';
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Row(

@@ -324,3 +324,32 @@ Map<String, int> setsPerMuscleThisWeek(
   }
   return out;
 }
+
+/// Muscles the lifter clearly trains (≥3 sets in the 7–35-day window) but has
+/// not touched in the last 7 days — the rule-based "don't forget" nudge.
+/// Ordered by how much prior work they were getting, biggest omission first.
+List<String> neglectedMuscles(
+    List<SessionData> sessions, Map<String, Exercise> exMap, DateTime now) {
+  final weekAgo = now.subtract(const Duration(days: 7));
+  final windowStart = now.subtract(const Duration(days: 35));
+  final recent = setsPerMuscleThisWeek(sessions, exMap, now);
+
+  final earlier = <String, int>{};
+  for (final s in sessions) {
+    if (s.workout.date.isBefore(windowStart) ||
+        !s.workout.date.isBefore(weekAgo)) {
+      continue;
+    }
+    for (final st in s.sets) {
+      final muscle = exMap[st.exerciseId]?.primaryMuscle ?? '';
+      if (muscle.isEmpty) continue;
+      earlier[muscle] = (earlier[muscle] ?? 0) + 1;
+    }
+  }
+
+  final out = earlier.entries
+      .where((e) => e.value >= 3 && (recent[e.key] ?? 0) == 0)
+      .toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  return [for (final e in out) e.key];
+}

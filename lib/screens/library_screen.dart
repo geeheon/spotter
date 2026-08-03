@@ -19,12 +19,21 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _search = TextEditingController();
+  String _category = ''; // '' = all categories
 
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
   }
+
+  /// Chip labels: data names, shortened/anglicised where the raw ones read
+  /// awkwardly in a chip.
+  static const _categoryLabels = <String, String>{
+    'Deltoids': 'Shoulders',
+    'Gluteus': 'Glutes',
+    'Functional workout': 'Functional',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -39,16 +48,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final lib = libAsync.value;
     List<LibraryExercise> shown = const [];
     var total = 0;
+    var categories = const <String>[];
     if (lib != null) {
       final available = lib.availableFit(owned);
       total = available.length;
+      final present = {for (final e in available) e.category};
+      categories = fitCategoryOrder.where(present.contains).toList();
       final q = normalizeExerciseName(_search.text);
-      shown = q.isEmpty
-          ? available
-          : available
-              .where((e) => normalizeExerciseName(e.name).contains(q))
-              .toList();
-      shown = [...shown]..sort((a, b) => a.name.compareTo(b.name));
+      shown = available
+          .where((e) => _category.isEmpty || e.category == _category)
+          .where((e) =>
+              q.isEmpty || normalizeExerciseName(e.name).contains(q))
+          .toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
     }
 
     return Scaffold(
@@ -75,6 +87,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
           ),
+          if (categories.length > 1)
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final c in ['', ...categories])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(c.isEmpty
+                            ? 'All'
+                            : (_categoryLabels[c] ?? c)),
+                        selected: _category == c,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _category = c),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 6),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Align(
@@ -106,7 +141,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _row(ThemeData theme, LibraryExercise e,
       Map<String, Exercise> mineByName) {
-    final added = mineByName.containsKey(normalizeExerciseName(e.name));
+    final mineEx = mineByName[normalizeExerciseName(e.name)];
     final muscles = [...e.primaryMuscles, ...e.secondaryMuscles].join(', ');
     return ListTile(
       leading: Container(
@@ -131,13 +166,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: added
-          ? Icon(Icons.check_circle_outline,
-              color: theme.colorScheme.primary)
-          : IconButton(
+      trailing: mineEx == null
+          ? IconButton(
               tooltip: 'Add to my exercises',
               icon: const Icon(Icons.add_circle_outline),
               onPressed: () => _add(e),
+            )
+          : IconButton(
+              tooltip: 'Remove from my exercises',
+              icon: Icon(Icons.check_circle,
+                  color: theme.colorScheme.primary),
+              onPressed: () => _remove(mineEx),
             ),
       onTap: () => showLibraryInfoSheet(context, e),
     );
@@ -150,6 +189,27 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ref.read(dbProvider).exercises.doc(exercise.id).set(exercise.toMap());
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('${e.name} added to your exercises'),
+        duration: const Duration(seconds: 2)));
+  }
+
+  /// Takes an exercise back out of the owner's list. Logged history keeps the
+  /// id and heals if the exercise is re-added (ids derive from the name), but
+  /// a program slot would break — those stay until the program drops them.
+  void _remove(Exercise mine) {
+    final program = ref.read(programProvider).value;
+    final inProgram = program?.days
+            .any((d) => d.slots.any((s) => s.exerciseId == mine.id)) ??
+        false;
+    if (inProgram) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              '${mine.name} is in your current program — swap it out of the '
+              'program first.')));
+      return;
+    }
+    ref.read(dbProvider).exercises.doc(mine.id).delete();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('${mine.name} removed from your exercises'),
         duration: const Duration(seconds: 2)));
   }
 }

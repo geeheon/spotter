@@ -11,6 +11,10 @@ class Exercise {
   final LoadType loadType;
   final bool bodyweight;
 
+  /// Duration-based movement (treadmill, bike…) — logged in minutes, not
+  /// reps × kg, and excluded from progression/1RM.
+  final bool cardio;
+
   const Exercise({
     required this.id,
     required this.name,
@@ -21,6 +25,7 @@ class Exercise {
     this.incrementKg = 2.5,
     this.loadType = LoadType.machine,
     this.bodyweight = false,
+    this.cardio = false,
   });
 
   factory Exercise.fromMap(String id, Map<String, dynamic> m) => Exercise(
@@ -33,6 +38,7 @@ class Exercise {
         incrementKg: (m['increment_kg'] as num?)?.toDouble() ?? 2.5,
         loadType: loadTypeFromName(m['load_type'] as String?),
         bodyweight: m['bodyweight'] as bool? ?? false,
+        cardio: m['cardio'] as bool? ?? false,
       );
 
   Map<String, dynamic> toMap() => {
@@ -44,5 +50,6 @@ class Exercise {
         'increment_kg': incrementKg,
         'load_type': loadType.name,
         'bodyweight': bodyweight,
+        'cardio': cardio,
       };
 }

@@ -31,6 +31,15 @@ void main() {
       expect(r.verdict, RestVerdict.stalling);
     });
 
+    test('fat loss ~60s is on track, 2 min is stalling', () {
+      final ok = analyzeRest(
+          restPeriods: [const Duration(seconds: 60)], goal: Goal.fatLoss);
+      expect(ok.verdict, RestVerdict.onTrack);
+      final slow = analyzeRest(
+          restPeriods: [const Duration(minutes: 2)], goal: Goal.fatLoss);
+      expect(slow.verdict, RestVerdict.stalling);
+    });
+
     test('no rest periods -> neutral on-track with zero average', () {
       final r = analyzeRest(restPeriods: [], goal: Goal.both);
       expect(r.verdict, RestVerdict.onTrack);

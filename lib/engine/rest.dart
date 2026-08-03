@@ -11,7 +11,8 @@ class RestRange {
 }
 
 /// Goal-based rest targets (brief §3): strength 2.5–4 min, hypertrophy 1–2 min,
-/// "both" a blended 1.5–3.5 min band.
+/// "both" a blended 1.5–3.5 min band. Fat loss keeps density high with short
+/// 45–90 s rests.
 RestRange restTargetFor(Goal goal) => switch (goal) {
       Goal.strength =>
         const RestRange(Duration(seconds: 150), Duration(seconds: 240)),
@@ -19,6 +20,8 @@ RestRange restTargetFor(Goal goal) => switch (goal) {
         const RestRange(Duration(seconds: 60), Duration(seconds: 120)),
       Goal.both =>
         const RestRange(Duration(seconds: 90), Duration(seconds: 210)),
+      Goal.fatLoss =>
+        const RestRange(Duration(seconds: 45), Duration(seconds: 90)),
     };
 
 class RestFeedback {

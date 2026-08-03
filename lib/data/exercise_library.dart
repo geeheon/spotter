@@ -42,6 +42,10 @@ class LibraryExercise {
   final int id;
   final String name;
 
+  /// Fit source: body-area/type bucket ("Chest", "Legs", "Cardio", …) —
+  /// drives the library's category filter chips.
+  final String category;
+
   /// Home: instruction prose. Fit: the descriptive intro paragraph.
   final String instructions;
   final List<String> primaryMuscles;
@@ -77,6 +81,7 @@ class LibraryExercise {
     required this.source,
     required this.id,
     required this.name,
+    this.category = '',
     required this.instructions,
     required this.primaryMuscles,
     required this.secondaryMuscles,
@@ -145,6 +150,7 @@ class LibraryExercise {
       source: LibrarySource.fit,
       id: id,
       name: m['name'] as String? ?? '',
+      category: m['category'] as String? ?? '',
       instructions: m['description'] as String? ?? '',
       primaryMuscles: [for (final s in shares.where((s) => s.pct >= 50)) s.name],
       secondaryMuscles: [
@@ -293,8 +299,27 @@ Exercise exerciseFromLibrary(LibraryExercise e) {
     loadType: _loadTypeForEquipment(e.equipment),
     bodyweight:
         e.equipment.isEmpty || e.equipment.every(_bodyweightRigs.contains),
+    cardio: e.category == 'Cardio',
   );
 }
+
+/// Fit-library categories in picker order (body areas first, then the
+/// non-lifting buckets). Categories absent from the current filter simply
+/// don't render a chip.
+const fitCategoryOrder = <String>[
+  'Chest',
+  'Back',
+  'Deltoids',
+  'Biceps',
+  'Triceps',
+  'Forearm',
+  'Abs',
+  'Legs',
+  'Gluteus',
+  'Cardio',
+  'Functional workout',
+  'Stretching',
+];
 
 /// Collapses a name for lookup: lowercase, alphanumeric words only, with a
 /// few gym-shorthand tokens expanded so e.g. "DB Lateral Raise" can meet

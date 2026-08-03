@@ -9,11 +9,16 @@ class LoggedSet {
   final int reps;
   final double weight;
   final double? rpe;
-  const LoggedSet({required this.reps, required this.weight, this.rpe});
+
+  /// Cardio only — minutes converted to seconds by the sheet.
+  final int? durationSec;
+  const LoggedSet(
+      {required this.reps, required this.weight, this.rpe, this.durationSec});
 }
 
 /// Manual set entry — a fast bottom sheet with steppers. Always available as a
-/// first-class path (voice is layered on top later).
+/// first-class path (voice is layered on top later). Cardio exercises swap the
+/// reps/weight steppers for a single minutes stepper.
 Future<LoggedSet?> showLogSetSheet(
   BuildContext context, {
   required String exerciseName,
@@ -21,6 +26,8 @@ Future<LoggedSet?> showLogSetSheet(
   required int initialReps,
   required double increment,
   required bool bodyweight,
+  bool cardio = false,
+  int initialDurationMin = 20,
   double? initialRpe,
   String confirmLabel = 'Log set',
 }) {
@@ -34,6 +41,8 @@ Future<LoggedSet?> showLogSetSheet(
       initialReps: initialReps,
       increment: increment,
       bodyweight: bodyweight,
+      cardio: cardio,
+      initialDurationMin: initialDurationMin,
       initialRpe: initialRpe,
       confirmLabel: confirmLabel,
     ),
@@ -46,6 +55,8 @@ class _LogSetSheet extends StatefulWidget {
   final int initialReps;
   final double increment;
   final bool bodyweight;
+  final bool cardio;
+  final int initialDurationMin;
   final double? initialRpe;
   final String confirmLabel;
 
@@ -55,6 +66,8 @@ class _LogSetSheet extends StatefulWidget {
     required this.initialReps,
     required this.increment,
     required this.bodyweight,
+    required this.cardio,
+    required this.initialDurationMin,
     this.initialRpe,
     required this.confirmLabel,
   });
@@ -67,6 +80,13 @@ class _LogSetSheetState extends State<_LogSetSheet> {
   late int _reps = widget.initialReps;
   late double _weight = widget.initialWeight;
   late double? _rpe = widget.initialRpe;
+  late int _minutes = widget.initialDurationMin;
+
+  bool get _canLog => widget.cardio ? _minutes > 0 : _reps > 0;
+
+  LoggedSet get _result => widget.cardio
+      ? LoggedSet(reps: 0, weight: 0, rpe: _rpe, durationSec: _minutes * 60)
+      : LoggedSet(reps: _reps, weight: _weight, rpe: _rpe);
 
   @override
   Widget build(BuildContext context) {
@@ -81,33 +101,50 @@ class _LogSetSheetState extends State<_LogSetSheet> {
         children: [
           Text(widget.exerciseName, style: theme.textTheme.titleLarge),
           const SizedBox(height: 16),
-          _stepper(
-            label: 'Reps',
-            value: '$_reps',
-            onMinus: () => setState(() => _reps = (_reps - 1).clamp(0, 100)),
-            onPlus: () => setState(() => _reps = (_reps + 1).clamp(0, 100)),
-            onTapValue: () => _typeValue(
+          if (widget.cardio)
+            _stepper(
+              label: 'Time (min)',
+              value: '$_minutes',
+              onMinus: () =>
+                  setState(() => _minutes = (_minutes - 1).clamp(0, 600)),
+              onPlus: () =>
+                  setState(() => _minutes = (_minutes + 1).clamp(0, 600)),
+              onTapValue: () => _typeValue(
+                label: 'Time (min)',
+                current: '$_minutes',
+                decimal: false,
+                apply: (v) => _minutes = v.round().clamp(0, 600),
+              ),
+            )
+          else ...[
+            _stepper(
               label: 'Reps',
-              current: '$_reps',
-              decimal: false,
-              apply: (v) => _reps = v.round().clamp(0, 100),
+              value: '$_reps',
+              onMinus: () => setState(() => _reps = (_reps - 1).clamp(0, 100)),
+              onPlus: () => setState(() => _reps = (_reps + 1).clamp(0, 100)),
+              onTapValue: () => _typeValue(
+                label: 'Reps',
+                current: '$_reps',
+                decimal: false,
+                apply: (v) => _reps = v.round().clamp(0, 100),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          _stepper(
-            label: widget.bodyweight ? 'Added weight (kg)' : 'Weight (kg)',
-            value: fmtKg(_weight),
-            onMinus: () => setState(
-                () => _weight = (_weight - widget.increment).clamp(0, 1000)),
-            onPlus: () => setState(
-                () => _weight = (_weight + widget.increment).clamp(0, 1000)),
-            onTapValue: () => _typeValue(
-              label: 'Weight (kg)',
-              current: fmtKg(_weight),
-              decimal: true,
-              apply: (v) => _weight = v.clamp(0, 1000),
+            const SizedBox(height: 12),
+            _stepper(
+              label: widget.bodyweight ? 'Added weight (kg)' : 'Weight (kg)',
+              value: fmtKg(_weight),
+              onMinus: () => setState(
+                  () => _weight = (_weight - widget.increment).clamp(0, 1000)),
+              onPlus: () => setState(
+                  () => _weight = (_weight + widget.increment).clamp(0, 1000)),
+              onTapValue: () => _typeValue(
+                label: 'Weight (kg)',
+                current: fmtKg(_weight),
+                decimal: true,
+                apply: (v) => _weight = v.clamp(0, 1000),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           _stepper(
             label: 'RPE (optional)',
@@ -125,10 +162,9 @@ class _LogSetSheetState extends State<_LogSetSheet> {
           ),
           const SizedBox(height: 20),
           FilledButton.icon(
-            onPressed: _reps <= 0
+            onPressed: !_canLog
                 ? null
-                : () => Navigator.of(context).pop(
-                    LoggedSet(reps: _reps, weight: _weight, rpe: _rpe)),
+                : () => Navigator.of(context).pop(_result),
             icon: const Icon(Icons.check),
             label: Text(widget.confirmLabel),
           ),
