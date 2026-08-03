@@ -27,7 +27,9 @@ android {
         applicationId = "com.geeheon.spotter"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion // firebase_auth requires minSdk 23
+        // health (Health Connect) requires 26; firebase_auth required 23.
+        // Android 8.0 (2017) — nothing this app targets is older.
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
