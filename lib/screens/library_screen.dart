@@ -344,10 +344,12 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
   final _thumbCache = <String, String?>{};
 
   static const _classDescriptions = <String, String>{
+    'barbell':
+        'Bar + plates. Also covers squat rack / power cage work — no separate rack option needed.',
     'machine':
-        'Any seated machine with a weight stack and pin — leg extension, leg curl, pec deck, machine press…',
+        'Any seated machine with a weight stack and pin — seated row, pec deck / fly, leg extension, leg curl, machine press…',
     'cable':
-        'Adjustable pulley with a weight stack. Count a rack amended with pulleys as this.',
+        'Adjustable pulley with a weight stack — cable rows, flys, pushdowns. Count a rack amended with pulleys as this.',
     'smith machine': 'Barbell fixed on vertical rails.',
     'assisted machine': 'Counterweighted platform that helps pull-ups and dips.',
     'leg press': 'Sled you press away with your feet.',
