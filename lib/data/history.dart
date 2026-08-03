@@ -1,6 +1,7 @@
 import '../engine/engine.dart';
 import '../models/models.dart';
 import 'db.dart';
+import 'exercise_library.dart';
 
 /// One past session and its sets, used for charts and last-performance lookups.
 class SessionData {
@@ -71,20 +72,39 @@ List<SetEntry> toEntries(List<WorkoutSet> sets) => sets
         reps: s.reps,
         weightKg: s.weightKg,
         rpe: s.rpe,
+        type: s.type,
         startedAt: s.startedAt,
         loggedAt: s.loggedAt))
     .toList();
 
+/// The load one set actually moved — dumbbell pairs doubled, bodyweight
+/// movements credited with the lifter's own mass. Warm-ups and cardio move
+/// nothing (for volume purposes).
+double setVolumeKg(WorkoutSet s, Exercise? ex, double? bodyweightKg) {
+  if (s.isWarmup || (ex?.cardio ?? false)) return 0;
+  return effectiveLoad(s.weightKg,
+          doubled: ex?.loadType == LoadType.dumbbell,
+          bodyweightKg: (ex?.bodyweight ?? false) ? (bodyweightKg ?? 0) : 0) *
+      s.reps;
+}
+
+/// Honest total volume for a list of sets spanning multiple exercises.
+double honestSessionVolume(
+        List<WorkoutSet> sets, Map<String, Exercise> exMap, double? bodyweightKg) =>
+    sets.fold(0.0, (sum, s) => sum + setVolumeKg(s, exMap[s.exerciseId], bodyweightKg));
+
 double _workingWeight(List<WorkoutSet> sets) {
   var w = 0.0;
   for (final s in sets) {
+    if (s.isWarmup) continue;
     if (s.weightKg > w) w = s.weightKg;
   }
   return w;
 }
 
 LastPerformance _perfFor(SessionData sess, String exerciseId, int repLow) {
-  final es = sess.setsFor(exerciseId);
+  final es =
+      sess.setsFor(exerciseId).where((s) => !s.isWarmup).toList();
   final ww = _workingWeight(es);
   final reps =
       es.where((s) => (s.weightKg - ww).abs() < 0.01).map((s) => s.reps).toList();
@@ -158,6 +178,7 @@ List<PersonalBest> personalBests(
 
   for (final s in sessions) {
     for (final st in s.sets) {
+      if (st.isWarmup) continue; // ramp work isn't a record
       final e1 = epley1RM(st.weightKg, st.reps);
       if (e1 > 0) {
         offerWeighted(st.exerciseId, e1, st.weightKg, st.reps, s.workout.date);
@@ -196,7 +217,7 @@ List<PersonalBest> personalBests(
   ({double est1RM, double weightKg, int reps, DateTime date})? best;
   for (final s in sessions) {
     for (final st in s.sets) {
-      if (st.exerciseId != exerciseId) continue;
+      if (st.exerciseId != exerciseId || st.isWarmup) continue;
       final e = epley1RM(st.weightKg, st.reps);
       if (e <= 0) continue;
       if (best == null || e > best.est1RM) {
@@ -220,7 +241,7 @@ double priorBestEst1RM(List<SessionData> sessions, String exerciseId,
   for (final s in sessions) {
     if (s.workout.id == excludeWorkoutId) continue;
     for (final st in s.sets) {
-      if (st.exerciseId != exerciseId) continue;
+      if (st.exerciseId != exerciseId || st.isWarmup) continue;
       final e = epley1RM(st.weightKg, st.reps);
       if (e > best) best = e;
     }
@@ -299,7 +320,10 @@ List<double> rpesAtLoad(
   for (final sess in sessions) {
     final rpes = sess
         .setsFor(exerciseId)
-        .where((s) => (s.weightKg - weightKg).abs() < 0.01 && s.rpe != null)
+        .where((s) =>
+            !s.isWarmup &&
+            (s.weightKg - weightKg).abs() < 0.01 &&
+            s.rpe != null)
         .map((s) => s.rpe!)
         .toList();
     if (rpes.isEmpty) continue;
@@ -317,12 +341,70 @@ Map<String, int> setsPerMuscleThisWeek(
   for (final s in sessions) {
     if (s.workout.date.isBefore(cutoff)) continue;
     for (final st in s.sets) {
+      if (st.isWarmup) continue;
       final muscle = exMap[st.exerciseId]?.primaryMuscle ?? '';
       if (muscle.isEmpty) continue;
       out[muscle] = (out[muscle] ?? 0) + 1;
     }
   }
   return out;
+}
+
+/// Fractional hard sets per *specific* muscle over the trailing [days] days,
+/// using the fit library's percentage-weighted muscle engagement where
+/// available ("Rear delts 3.5" instead of "Shoulders 12"). [lookup] resolves
+/// an exercise name to its library entry; exercises with no weighted data
+/// fall back to their coarse primaryMuscle at weight 1.
+Map<String, double> weightedSetsPerMuscle(
+  List<SessionData> sessions,
+  Map<String, Exercise> exMap,
+  LibraryExercise? Function(String name) lookup,
+  DateTime now, {
+  int days = 7,
+}) {
+  final cutoff = now.subtract(Duration(days: days));
+  final out = <String, double>{};
+  void add(String muscle, double w) {
+    if (muscle.isEmpty || w <= 0) return;
+    out[muscle] = (out[muscle] ?? 0) + w;
+  }
+
+  for (final s in sessions) {
+    if (s.workout.date.isBefore(cutoff)) continue;
+    for (final st in s.sets) {
+      if (st.isWarmup) continue;
+      final ex = exMap[st.exerciseId];
+      if (ex == null || ex.cardio) continue;
+      final shares = lookup(ex.name)?.muscleShares ?? const [];
+      if (shares.isEmpty) {
+        add(ex.primaryMuscle, 1);
+      } else {
+        for (final m in shares) {
+          add(m.name, m.pct / 100);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/// Feedback left on the most recent one/two finished sessions of
+/// [programDayId] — the inputs [volumeAdviceFor] wants.
+({SessionFeedback? latest, SessionFeedback? previous}) recentFeedbackForDay(
+    List<SessionData> sessions, String programDayId) {
+  SessionFeedback? latest, previous;
+  for (final s in sessions) {
+    if (s.workout.programDayId != programDayId) continue;
+    final f = s.workout.feedback;
+    if (f == null || f.isEmpty) continue;
+    if (latest == null) {
+      latest = f;
+    } else {
+      previous = f;
+      break;
+    }
+  }
+  return (latest: latest, previous: previous);
 }
 
 /// Muscles the lifter clearly trains (≥3 sets in the 7–35-day window) but has
@@ -341,6 +423,7 @@ List<String> neglectedMuscles(
       continue;
     }
     for (final st in s.sets) {
+      if (st.isWarmup) continue;
       final muscle = exMap[st.exerciseId]?.primaryMuscle ?? '';
       if (muscle.isEmpty) continue;
       earlier[muscle] = (earlier[muscle] ?? 0) + 1;

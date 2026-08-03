@@ -100,10 +100,12 @@ class Db {
     return doc.id;
   }
 
-  void finishWorkout(String workoutId, {String? notes}) {
+  void finishWorkout(String workoutId,
+      {String? notes, SessionFeedback? feedback}) {
     workouts.doc(workoutId).update({
       'ended_at': DateTime.now(),
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      if (feedback != null && !feedback.isEmpty) 'feedback': feedback.toMap(),
     });
   }
 
@@ -143,6 +145,7 @@ class Db {
       var bestR = 0, bestReps = 0;
       DateTime? estDate, repsDate;
       for (final s in sets) {
+        if (s.isWarmup) continue; // ramp work isn't a record
         final e = epley1RM(s.weightKg, s.reps);
         if (e > bestEst) {
           bestEst = e;
@@ -182,6 +185,18 @@ class Db {
 
   void setSwaps(String workoutId, Map<String, String> swaps) {
     workouts.doc(workoutId).update({'swaps': swaps});
+  }
+
+  void setSupersets(String workoutId, Map<String, String> supersets) {
+    workouts.doc(workoutId).update({'supersets': supersets});
+  }
+
+  /// Persistent per-exercise note ("seat at 4"); null/empty clears it.
+  void saveExerciseNote(String exerciseId, String? note) {
+    final trimmed = note?.trim();
+    exercises.doc(exerciseId).set(
+        {'note': (trimmed == null || trimmed.isEmpty) ? null : trimmed},
+        SetOptions(merge: true));
   }
 
   void saveBodyweight(BodyweightEntry e) {

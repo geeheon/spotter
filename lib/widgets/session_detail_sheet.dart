@@ -67,7 +67,7 @@ class _SessionDetailSheet extends StatelessWidget {
     final muted = theme.textTheme.bodySmall
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final w = session.workout;
-    final volume = sessionVolume(toEntries(session.sets)).round();
+    final volume = honestSessionVolume(session.sets, exMap, null).round();
     Duration? duration;
     if (w.startedAt != null && w.endedAt != null) {
       duration = w.endedAt!.difference(w.startedAt!);
@@ -138,30 +138,40 @@ class _SessionDetailSheet extends StatelessWidget {
                 style: theme.textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
-            ...session.setsFor(exId).asMap().entries.map((e) {
-              final s = e.value;
-              final label = s.durationSec != null
-                  ? '${(s.durationSec! / 60).round()} min'
-                  : s.weightKg == 0
-                      ? '${s.reps} reps'
-                      : '${fmtKg(s.weightKg)} kg × ${s.reps}';
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  children: [
-                    SizedBox(
-                        width: 48,
-                        child:
-                            Text('Set ${e.key + 1}', style: muted)),
-                    Text(label, style: theme.textTheme.bodyMedium),
-                    if (s.rpe != null) ...[
-                      const SizedBox(width: 8),
-                      Text('RPE ${fmtKg(s.rpe!)}', style: muted),
+            ...() {
+              var wi = 0;
+              return session.setsFor(exId).map((s) {
+                final label = s.durationSec != null
+                    ? '${(s.durationSec! / 60).round()} min'
+                    : s.weightKg == 0
+                        ? '${s.reps} reps'
+                        : '${fmtKg(s.weightKg)} kg × ${s.reps}';
+                final tag = switch (s.type) {
+                  SetType.warmup => 'warm-up',
+                  SetType.drop => 'drop',
+                  SetType.failure => 'to failure',
+                  SetType.normal => null,
+                };
+                final setLabel = s.isWarmup ? 'W-up' : 'Set ${++wi}';
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      SizedBox(width: 48, child: Text(setLabel, style: muted)),
+                      Text(label, style: theme.textTheme.bodyMedium),
+                      if (tag != null && !s.isWarmup) ...[
+                        const SizedBox(width: 8),
+                        Text(tag, style: muted),
+                      ],
+                      if (s.rpe != null) ...[
+                        const SizedBox(width: 8),
+                        Text('RPE ${fmtKg(s.rpe!)}', style: muted),
+                      ],
                     ],
-                  ],
-                ),
-              );
-            }),
+                  ),
+                );
+              }).toList();
+            }(),
           ],
         ],
       ),

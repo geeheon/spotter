@@ -1,9 +1,15 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../coaching/coaching_provider.dart';
+import '../data/export_csv.dart';
+import '../data/history.dart';
 import '../engine/util.dart';
 import '../models/models.dart';
+import '../platform/health_sync.dart';
+import '../platform/share_file.dart';
 import '../platform/speaker.dart';
 import '../state/coaching_providers.dart';
 import '../state/providers.dart';
@@ -155,6 +161,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _equipmentSection(theme),
           const SizedBox(height: 24),
           _librarySection(theme),
+          const SizedBox(height: 24),
+          _dataSection(theme, profile),
           const SizedBox(height: 24),
           _apiKeySection(theme, savedKey),
           const SizedBox(height: 16),
@@ -337,6 +345,175 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Program updated — check the Today tab')));
+      }
+    }
+  }
+
+  /// Backup & sync: CSV export, email link for the anonymous account, and the
+  /// Health Connect toggle.
+  Widget _dataSection(ThemeData theme, Profile? profile) {
+    final user = FirebaseAuth.instance.currentUser;
+    final email = user?.email;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.file_download_outlined),
+              title: const Text('Export workout history (CSV)'),
+              subtitle: const Text(
+                  'Every set you\'ve logged — your data is yours'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _exportCsv,
+            ),
+            ListTile(
+              leading: Icon(email == null
+                  ? Icons.shield_outlined
+                  : Icons.verified_user_outlined),
+              title: Text(email == null
+                  ? 'Secure your account'
+                  : 'Account: $email'),
+              subtitle: Text(email == null
+                  ? 'Anonymous login — add an email so your history survives '
+                      'a lost or reset phone'
+                  : 'Your history is recoverable on a new phone'),
+              trailing:
+                  email == null ? const Icon(Icons.chevron_right) : null,
+              onTap: email == null ? _linkAccount : null,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.monitor_heart_outlined),
+              title: const Text('Sync to Health Connect'),
+              subtitle: const Text(
+                  'Record finished workouts as strength-training sessions'),
+              value: profile?.syncHealth ?? false,
+              onChanged: profile == null
+                  ? null
+                  : (v) async {
+                      if (v) {
+                        final ok = await HealthSync.requestPermission();
+                        if (!ok) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content: Text(
+                                        'Health Connect permission not '
+                                        'granted — is it installed?')));
+                          }
+                          return;
+                        }
+                      }
+                      await ref
+                          .read(dbProvider)
+                          .saveProfile(profile.copyWith(syncHealth: v));
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportCsv() async {
+    final db = ref.read(dbProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Preparing export…')));
+    try {
+      // Everything, not just the recent window — an export that silently
+      // truncates is the data-loss horror story reviewers write about.
+      final sessions = await loadRecentSessions(db, limit: 2000);
+      final exMap = ref.read(exerciseMapProvider);
+      final program = ref.read(programProvider).value;
+      final csv = workoutHistoryCsv(sessions, exMap, program: program);
+      final name =
+          'spotter_export_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv';
+      final ok = await ShareFile.shareText(
+          filename: name, mimeType: 'text/csv', content: csv);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not open the share sheet.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Export failed: $e')));
+      }
+    }
+  }
+
+  /// Links an email+password credential onto the anonymous uid — same data,
+  /// same uid, now recoverable. Firebase's linkWithCredential keeps every
+  /// users/{uid} document untouched.
+  Future<void> _linkAccount() async {
+    final emailCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('Secure your account'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+                'Adds a login to this account so your training history can '
+                'be restored on a new phone. Nothing else changes.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                  labelText: 'Email', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: passCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                  labelText: 'Password (8+ characters)',
+                  border: OutlineInputBorder()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.of(dctx).pop(true),
+              child: const Text('Link account')),
+        ],
+      ),
+    );
+    final email = emailCtrl.text.trim();
+    final pass = passCtrl.text;
+    emailCtrl.dispose();
+    passCtrl.dispose();
+    if (go != true || !mounted) return;
+    if (email.isEmpty || pass.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Enter an email and a password of 8+ characters.')));
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.currentUser?.linkWithCredential(
+          EmailAuthProvider.credential(email: email, password: pass));
+      if (mounted) {
+        setState(() {}); // re-render the section with the linked email
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Account secured — history is now recoverable')));
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        final msg = switch (e.code) {
+          'email-already-in-use' =>
+            'That email is already linked to another account.',
+          'invalid-email' => 'That email address looks invalid.',
+          'weak-password' => 'Password too weak — use 8+ characters.',
+          _ => 'Could not link: ${e.message ?? e.code}',
+        };
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(msg)));
       }
     }
   }

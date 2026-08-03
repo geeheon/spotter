@@ -11,3 +11,5 @@ export 'warmup.dart';
 export 'cooldown.dart';
 export 'plates.dart';
 export 'autoregulation.dart';
+export 'standards.dart';
+export 'session_feedback.dart';

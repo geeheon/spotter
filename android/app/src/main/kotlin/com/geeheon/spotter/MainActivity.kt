@@ -1,8 +1,13 @@
 package com.geeheon.spotter
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -10,9 +15,12 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
+import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.Locale
 
 class MainActivity : FlutterActivity() {
@@ -142,6 +150,117 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "spotter/notify")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    // Double beep on the notification stream — audible with the
+                    // screen off, respects the phone's notification volume.
+                    "chime" -> {
+                        try {
+                            val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+                            tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
+                            mainHandler.postDelayed({ tg.release() }, 500)
+                        } catch (_: Exception) {
+                            // No tone hardware / stream — chime is best effort.
+                        }
+                        result.success(null)
+                    }
+                    "notifyRest" -> {
+                        postRestNotification(
+                            call.argument<String>("title") ?: "Rest done",
+                            call.argument<String>("body") ?: ""
+                        )
+                        result.success(null)
+                    }
+                    "cancelRest" -> {
+                        notificationManager()?.cancel(REST_NOTIFICATION_ID)
+                        result.success(null)
+                    }
+                    "requestPermission" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(
+                                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7001
+                            )
+                        }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "spotter/share")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "shareTextFile" -> {
+                        try {
+                            val filename = call.argument<String>("filename") ?: "export.txt"
+                            val mime = call.argument<String>("mimeType") ?: "text/plain"
+                            val content = call.argument<String>("content") ?: ""
+                            val dir = File(cacheDir, "shared").apply { mkdirs() }
+                            val file = File(dir, filename)
+                            file.writeText(content)
+                            val uri = FileProvider.getUriForFile(
+                                this, "$packageName.fileprovider", file
+                            )
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = mime
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(send, filename))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun notificationManager(): NotificationManager? =
+        getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
+
+    private fun postRestNotification(title: String, body: String) {
+        val nm = notificationManager() ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    REST_CHANNEL_ID, "Rest timer",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply { description = "Time-for-your-next-set alerts" }
+            )
+        }
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            nm.notify(
+                REST_NOTIFICATION_ID,
+                NotificationCompat.Builder(this, REST_CHANNEL_ID)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .build()
+            )
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS denied — nothing to do.
+        }
+    }
+
+    companion object {
+        private const val REST_CHANNEL_ID = "rest_timer"
+        private const val REST_NOTIFICATION_ID = 41
     }
 
     override fun onDestroy() {

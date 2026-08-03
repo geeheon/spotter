@@ -4,16 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/util.dart';
+import '../models/enums.dart';
 
 class LoggedSet {
   final int reps;
   final double weight;
   final double? rpe;
+  final SetType type;
 
   /// Cardio only — minutes converted to seconds by the sheet.
   final int? durationSec;
   const LoggedSet(
-      {required this.reps, required this.weight, this.rpe, this.durationSec});
+      {required this.reps,
+      required this.weight,
+      this.rpe,
+      this.type = SetType.normal,
+      this.durationSec});
 }
 
 /// Manual set entry — a fast bottom sheet with steppers. Always available as a
@@ -27,8 +33,10 @@ Future<LoggedSet?> showLogSetSheet(
   required double increment,
   required bool bodyweight,
   bool cardio = false,
+  bool dumbbellPair = false,
   int initialDurationMin = 20,
   double? initialRpe,
+  SetType initialType = SetType.normal,
   String confirmLabel = 'Log set',
 }) {
   return showModalBottomSheet<LoggedSet>(
@@ -42,8 +50,10 @@ Future<LoggedSet?> showLogSetSheet(
       increment: increment,
       bodyweight: bodyweight,
       cardio: cardio,
+      dumbbellPair: dumbbellPair,
       initialDurationMin: initialDurationMin,
       initialRpe: initialRpe,
+      initialType: initialType,
       confirmLabel: confirmLabel,
     ),
   );
@@ -56,8 +66,10 @@ class _LogSetSheet extends StatefulWidget {
   final double increment;
   final bool bodyweight;
   final bool cardio;
+  final bool dumbbellPair;
   final int initialDurationMin;
   final double? initialRpe;
+  final SetType initialType;
   final String confirmLabel;
 
   const _LogSetSheet({
@@ -67,8 +79,10 @@ class _LogSetSheet extends StatefulWidget {
     required this.increment,
     required this.bodyweight,
     required this.cardio,
+    required this.dumbbellPair,
     required this.initialDurationMin,
     this.initialRpe,
+    required this.initialType,
     required this.confirmLabel,
   });
 
@@ -81,12 +95,13 @@ class _LogSetSheetState extends State<_LogSetSheet> {
   late double _weight = widget.initialWeight;
   late double? _rpe = widget.initialRpe;
   late int _minutes = widget.initialDurationMin;
+  late SetType _type = widget.initialType;
 
   bool get _canLog => widget.cardio ? _minutes > 0 : _reps > 0;
 
   LoggedSet get _result => widget.cardio
       ? LoggedSet(reps: 0, weight: 0, rpe: _rpe, durationSec: _minutes * 60)
-      : LoggedSet(reps: _reps, weight: _weight, rpe: _rpe);
+      : LoggedSet(reps: _reps, weight: _weight, rpe: _rpe, type: _type);
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +146,11 @@ class _LogSetSheetState extends State<_LogSetSheet> {
             ),
             const SizedBox(height: 12),
             _stepper(
-              label: widget.bodyweight ? 'Added weight (kg)' : 'Weight (kg)',
+              label: widget.bodyweight
+                  ? 'Added weight (kg)'
+                  : widget.dumbbellPair
+                      ? 'Weight (kg, per dumbbell)'
+                      : 'Weight (kg)',
               value: fmtKg(_weight),
               onMinus: () => setState(
                   () => _weight = (_weight - widget.increment).clamp(0, 1000)),
@@ -143,6 +162,23 @@ class _LogSetSheetState extends State<_LogSetSheet> {
                 decimal: true,
                 apply: (v) => _weight = v.clamp(0, 1000),
               ),
+            ),
+          ],
+          if (!widget.cardio) ...[
+            const SizedBox(height: 10),
+            // Warm-ups don't count toward volume/PRs/progression; drop sets
+            // count volume only. Tucked under the steppers so the default
+            // (normal) path stays two taps.
+            Wrap(
+              spacing: 6,
+              children: SetType.values
+                  .map((t) => ChoiceChip(
+                        label: Text(setTypeLabel(t)),
+                        visualDensity: VisualDensity.compact,
+                        selected: _type == t,
+                        onSelected: (_) => setState(() => _type = t),
+                      ))
+                  .toList(),
             ),
           ],
           const SizedBox(height: 12),

@@ -36,7 +36,11 @@ class ExerciseSessionSummary {
 /// Runs the whole deterministic pipeline for one exercise's sets in a session.
 /// The "working weight" is the heaviest weight performed; working reps are the
 /// reps of the sets at that weight (so any lighter warm-up-style sets don't
-/// distort the progression call).
+/// distort the progression call). Sets explicitly tagged warm-up are dropped
+/// from every metric; drop sets count toward volume but sit below the working
+/// weight so they never drive the progression call.
+/// [loadDoubled]/[bodyweightKg] flow into the volume figure only — see
+/// [effectiveLoad].
 ExerciseSessionSummary summarizeExercise({
   required List<SetEntry> sets,
   required int repLow,
@@ -46,21 +50,25 @@ ExerciseSessionSummary summarizeExercise({
   bool missedPreviousSession = false,
   bool risingRpeAtLoad = false,
   bool bodyweight = false,
+  bool loadDoubled = false,
+  double bodyweightKg = 0,
 }) {
-  final volume = sessionVolume(sets);
+  final working = sets.where((s) => !s.isWarmup).toList();
+  final volume = sessionVolume(sets,
+      doubled: loadDoubled, bodyweightKg: bodyweightKg);
   final est1RM = bestEst1RM(sets);
 
   var workingWeight = 0.0;
-  for (final s in sets) {
+  for (final s in working) {
     workingWeight = math.max(workingWeight, s.weightKg);
   }
-  final workingReps = sets
+  final workingReps = working
       .where((s) => (s.weightKg - workingWeight).abs() < 0.01)
       .map((s) => s.reps)
       .toList();
 
-  final restPeriods = restPeriodsFromSets(sets);
-  final setDurations = setDurationsFromSets(sets);
+  final restPeriods = restPeriodsFromSets(working);
+  final setDurations = setDurationsFromSets(working);
 
   return ExerciseSessionSummary(
     workingWeightKg: workingWeight,

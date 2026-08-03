@@ -42,7 +42,8 @@ class SummaryExerciseLine {
 
 class SummarySheetResult {
   final String? notes;
-  const SummarySheetResult({this.notes});
+  final SessionFeedback? feedback;
+  const SummarySheetResult({this.notes, this.feedback});
 }
 
 WorkoutSummaryData buildWorkoutSummary({
@@ -54,17 +55,21 @@ WorkoutSummaryData buildWorkoutSummary({
   required DateTime startedAt,
   List<String> skipped = const [],
   Map<String, String> swaps = const {},
+  double? bodyweightKg,
 }) {
-  final volume =
-      sets.fold<double>(0, (sum, s) => sum + s.weightKg * s.reps);
+  // Honest volume: warm-ups excluded, dumbbell pairs doubled, bodyweight
+  // movements credited with the lifter's own mass.
+  final volume = honestSessionVolume(sets, exMap, bodyweightKg);
 
   // Skip accounting has to be symmetric. Counting done sets as sets.length
   // while dropping skipped slots from planned reported more done than planned
   // ("16/15 sets") and suppressed the genuinely-incomplete warning. Both sides
   // now count the same non-skipped slots, capped at what each one planned.
+  // Warm-up sets are ramp work, not one of the slot's programmed sets.
   String effOf(String id) => swaps[id] ?? id;
-  int loggedFor(String slotId) =>
-      sets.where((s) => s.exerciseId == effOf(slotId)).length;
+  int loggedFor(String slotId) => sets
+      .where((s) => s.exerciseId == effOf(slotId) && !s.isWarmup)
+      .length;
 
   final live = day.slots.where((s) => !skipped.contains(s.exerciseId));
   final planned = live.fold<int>(0, (a, s) => a + s.sets);
@@ -83,7 +88,13 @@ WorkoutSummaryData buildWorkoutSummary({
   final prLines = <String>[];
   final lines = <SummaryExerciseLine>[];
   for (final exId in order) {
-    final exSets = sets.where((s) => s.exerciseId == exId).toList();
+    var exSets = sets
+        .where((s) => s.exerciseId == exId && !s.isWarmup)
+        .toList();
+    if (exSets.isEmpty) {
+      // Only warm-ups logged — still list them rather than vanish.
+      exSets = sets.where((s) => s.exerciseId == exId).toList();
+    }
     final name = exMap[exId]?.name ?? exId;
 
     WorkoutSet best = exSets.first;
@@ -171,6 +182,12 @@ class _SummarySheet extends StatefulWidget {
 
 class _SummarySheetState extends State<_SummarySheet> {
   final _notes = TextEditingController();
+
+  // Quick check-in: 0/1/2 = low/normal/high; null = unanswered. Feeds the
+  // rule-based volume advice next session (never mutates the program).
+  int? _soreness;
+  int? _joints;
+  int? _difficulty;
 
   @override
   void dispose() {
@@ -311,6 +328,23 @@ class _SummarySheetState extends State<_SummarySheet> {
             ),
           ],
           const SizedBox(height: 16),
+          Text('Quick check-in (optional)',
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600)),
+          Text('Shapes next session\'s advice — skip freely.', style: muted),
+          const SizedBox(height: 8),
+          _feedbackRow(theme, 'Soreness since last time',
+              const ['None', 'Normal', 'Still sore'], _soreness,
+              (v) => setState(() => _soreness = v)),
+          _feedbackRow(theme, 'Joints', const ['Fine', 'A bit achy', 'Painful'],
+              _joints, (v) => setState(() => _joints = v)),
+          _feedbackRow(
+              theme,
+              'How hard was it?',
+              const ['Easy', 'About right', 'A grind'],
+              _difficulty,
+              (v) => setState(() => _difficulty = v)),
+          const SizedBox(height: 12),
           TextField(
             controller: _notes,
             minLines: 1,
@@ -324,7 +358,11 @@ class _SummarySheetState extends State<_SummarySheet> {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () => Navigator.of(context).pop(SummarySheetResult(
-                notes: _notes.text.trim().isEmpty ? null : _notes.text.trim())),
+                notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+                feedback: SessionFeedback(
+                    soreness: _soreness,
+                    joints: _joints,
+                    difficulty: _difficulty))),
             icon: const Icon(Icons.check),
             label: const Text('Save workout'),
           ),
@@ -332,6 +370,35 @@ class _SummarySheetState extends State<_SummarySheet> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(null),
             child: const Text('Keep training'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _feedbackRow(ThemeData theme, String label, List<String> options,
+      int? selected, ValueChanged<int?> onChanged) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label,
+              style: theme.textTheme.labelMedium
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (var i = 0; i < options.length; i++)
+                ChoiceChip(
+                  label: Text(options[i]),
+                  visualDensity: VisualDensity.compact,
+                  selected: selected == i,
+                  // Tap again to un-answer.
+                  onSelected: (v) => onChanged(v ? i : null),
+                ),
+            ],
           ),
         ],
       ),

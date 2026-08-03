@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/exercise_library.dart';
 import '../data/history.dart';
 import '../engine/engine.dart';
 import '../models/models.dart';
@@ -89,6 +90,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               const SizedBox(height: 8),
               _chartCard(theme, points),
               const SizedBox(height: 12),
+              _standardsCard(theme, withSets, exMap),
+              const SizedBox(height: 12),
               _muscleCard(theme, withSets, exMap),
               const SizedBox(height: 12),
               _bodyweightCard(theme),
@@ -127,17 +130,27 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   // --- This week at a glance -------------------------------------------------
 
+  /// Latest scale weight (falls back to the profile figure) — feeds the
+  /// honest-volume credit for bodyweight movements.
+  double? get _bodyweightKg {
+    final entries = ref.read(bodyweightProvider).value;
+    if (entries != null && entries.isNotEmpty) return entries.first.kg;
+    return ref.read(profileProvider).value?.weightKg;
+  }
+
   Widget _weekStatsRow(ThemeData theme, List<SessionData> sessions) {
     final now = DateTime.now();
     final goalDays = ref.watch(profileProvider).value?.daysPerWeek ?? 3;
     final thisWeek = sessionsThisWeek(sessions, now);
     final monday = mondayOf(now);
+    final exMap = ref.read(exerciseMapProvider);
+    final bw = _bodyweightKg;
     var sets = 0;
     var volume = 0.0;
     for (final s in sessions) {
       if (s.workout.date.isBefore(monday)) continue;
-      sets += s.sets.length;
-      volume += sessionVolume(toEntries(s.sets));
+      sets += s.sets.where((x) => !x.isWarmup).length;
+      volume += honestSessionVolume(s.sets, exMap, bw);
     }
     final met = thisWeek >= goalDays;
     return Row(
@@ -228,12 +241,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   // --- Weekly tonnage --------------------------------------------------------
 
   Widget _weeklyVolumeCard(ThemeData theme, List<SessionData> sessions) {
+    final exMap = ref.read(exerciseMapProvider);
+    final bw = _bodyweightKg;
     final aggs = weeklyAggregates(
       sessions: sessions
           .map((s) => SessionStat(
                 date: s.workout.date,
-                tonnageKg: sessionVolume(toEntries(s.sets)),
-                sets: s.sets.length,
+                tonnageKg: honestSessionVolume(s.sets, exMap, bw),
+                sets: s.sets.where((x) => !x.isWarmup).length,
               ))
           .toList(),
       now: DateTime.now(),
@@ -458,14 +473,140 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
+  // --- Strength standards ----------------------------------------------------
+
+  /// Grades the big barbell lifts against population strength standards —
+  /// level badge + progress toward the next level. Pure Layer A maths.
+  Widget _standardsCard(ThemeData theme, List<SessionData> sessions,
+      Map<String, Exercise> exMap) {
+    final bw = _bodyweightKg;
+    if (bw == null || bw <= 0) return const SizedBox.shrink();
+    final sex = ref.watch(profileProvider).value?.sex ?? '';
+    final prMap = ref.watch(prMapProvider);
+
+    // Best est-1RM per standard lift, from all-time PRs merged with recent
+    // history (same sources the PB list uses).
+    final bestByLift = <StandardLift, ({String name, double est1RM})>{};
+    void offer(String exId, double est) {
+      final ex = exMap[exId];
+      if (ex == null || est <= 0) return;
+      if (ex.loadType != LoadType.barbell) return;
+      final lift = standardLiftForName(ex.name);
+      if (lift == null) return;
+      final cur = bestByLift[lift];
+      if (cur == null || est > cur.est1RM) {
+        bestByLift[lift] = (name: ex.name, est1RM: est);
+      }
+    }
+
+    for (final pr in prMap.values) {
+      offer(pr.exerciseId, pr.est1RM);
+    }
+    for (final s in sessions) {
+      for (final st in s.sets) {
+        if (st.isWarmup) continue;
+        offer(st.exerciseId, epley1RM(st.weightKg, st.reps));
+      }
+    }
+    if (bestByLift.isEmpty) return const SizedBox.shrink();
+
+    final rows = <Widget>[];
+    for (final lift in StandardLift.values) {
+      final best = bestByLift[lift];
+      if (best == null) continue;
+      final st = strengthStanding(
+          lift: lift, est1RM: best.est1RM, bodyweightKg: bw, sex: sex);
+      if (st == null) continue;
+      rows.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                    child: Text(standardLiftLabel(lift),
+                        style: theme.textTheme.bodyLarge)),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(strengthLevelLabel(st.level),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                  value: st.progress, minHeight: 5),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              st.nextLevel == null
+                  ? 'est 1RM ${best.est1RM.round()} kg · ${st.ratio.toStringAsFixed(2)}× bodyweight'
+                  : 'est 1RM ${best.est1RM.round()} kg · '
+                      '${strengthLevelLabel(st.nextLevel!).toLowerCase()} at '
+                      '${st.nextTargetKg!.round()} kg',
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ));
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Strength standards', style: theme.textTheme.titleSmall),
+            Text('Benchmarks for your bodyweight — motivation, not gospel.',
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 6),
+            ...rows,
+          ],
+        ),
+      ),
+    );
+  }
+
   // --- Muscle balance --------------------------------------------------------
 
   Widget _muscleCard(ThemeData theme, List<SessionData> sessions,
       Map<String, Exercise> exMap) {
-    final byMuscle = setsPerMuscleThisWeek(sessions, exMap, DateTime.now());
+    // Weighted by the library's per-muscle engagement percentages where
+    // available, so "Shoulders 12" becomes "Side delts 4.5 · Rear delts 2…".
+    final lib = ref.watch(exerciseLibraryProvider).value;
+    final byMuscle = lib == null
+        ? {
+            for (final e
+                in setsPerMuscleThisWeek(sessions, exMap, DateTime.now())
+                    .entries)
+              e.key: e.value.toDouble()
+          }
+        : weightedSetsPerMuscle(
+            sessions, exMap, lib.findByName, DateTime.now());
     if (byMuscle.isEmpty) return const SizedBox.shrink();
-    final entries = byMuscle.entries.toList()
+    final entries = byMuscle.entries
+        .where((e) => e.value >= 0.5) // hide trace engagement noise
+        .toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+    String fmt(double v) {
+      final r = (v * 2).round() / 2; // halves read cleaner than decimals
+      return r == r.roundToDouble() ? '${r.round()}' : r.toStringAsFixed(1);
+    }
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -487,7 +628,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                               .withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Text('${e.key} ${e.value}',
+                        child: Text('${e.key} ${fmt(e.value)}',
                             style: theme.textTheme.labelMedium?.copyWith(
                                 color: theme.colorScheme.primary,
                                 fontWeight: FontWeight.w600)),
@@ -807,7 +948,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   Widget _sessionTile(ThemeData theme, SessionData s,
       Map<String, Exercise> exMap, Program? program) {
-    final vol = sessionVolume(toEntries(s.sets)).round();
+    final vol = honestSessionVolume(s.sets, exMap, _bodyweightKg).round();
     final date = DateFormat('EEE d MMM').format(s.workout.date);
     final dayName = program?.dayById(s.workout.programDayId)?.name ??
         'Workout ${s.workout.programDayId}';

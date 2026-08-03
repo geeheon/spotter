@@ -1,3 +1,4 @@
+import '../engine/session_feedback.dart';
 import 'converters.dart';
 
 class Workout {
@@ -16,6 +17,14 @@ class Workout {
   /// trained (bench tied up, shoulder complaining, etc.).
   final Map<String, String> swaps;
 
+  /// Session-scoped superset pairs, program slot id -> partner slot id
+  /// (stored one-way; resolve with [supersetPartner]).
+  final Map<String, String> supersets;
+
+  /// Quick post-session check-in (soreness / joints / difficulty), used to
+  /// advise next session's volume. Null until the lifter answers at finish.
+  final SessionFeedback? feedback;
+
   const Workout({
     required this.id,
     required this.date,
@@ -25,7 +34,18 @@ class Workout {
     this.notes,
     this.skipped = const [],
     this.swaps = const {},
+    this.supersets = const {},
+    this.feedback,
   });
+
+  /// The slot [exerciseId] is supersetted with this session, if any.
+  String? supersetPartner(String exerciseId) {
+    if (supersets[exerciseId] != null) return supersets[exerciseId];
+    for (final e in supersets.entries) {
+      if (e.value == exerciseId) return e.key;
+    }
+    return null;
+  }
 
   bool get isFinished => endedAt != null;
 
@@ -44,6 +64,13 @@ class Workout {
         swaps: (m['swaps'] as Map?)
                 ?.map((k, v) => MapEntry('$k', '$v')) ??
             const {},
+        supersets: (m['supersets'] as Map?)
+                ?.map((k, v) => MapEntry('$k', '$v')) ??
+            const {},
+        feedback: m['feedback'] is Map
+            ? SessionFeedback.fromMap(
+                Map<String, dynamic>.from(m['feedback'] as Map))
+            : null,
       );
 
   Map<String, dynamic> toMap() => {
@@ -54,6 +81,9 @@ class Workout {
         'notes': notes,
         'skipped': skipped,
         'swaps': swaps,
+        if (supersets.isNotEmpty) 'supersets': supersets,
+        if (feedback != null && !feedback!.isEmpty)
+          'feedback': feedback!.toMap(),
       };
 
   Workout copyWith({
@@ -61,6 +91,8 @@ class Workout {
     String? notes,
     List<String>? skipped,
     Map<String, String>? swaps,
+    Map<String, String>? supersets,
+    SessionFeedback? feedback,
   }) =>
       Workout(
         id: id,
@@ -71,5 +103,7 @@ class Workout {
         notes: notes ?? this.notes,
         skipped: skipped ?? this.skipped,
         swaps: swaps ?? this.swaps,
+        supersets: supersets ?? this.supersets,
+        feedback: feedback ?? this.feedback,
       );
 }

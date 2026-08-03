@@ -4,9 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../coaching/set_cue.dart';
+import '../platform/health_sync.dart';
+import '../platform/notify.dart';
 import '../data/cooldown_stretches.dart';
 import '../data/exercise_cues.dart';
 import '../data/exercise_library.dart';
@@ -36,7 +39,8 @@ class ActiveWorkoutScreen extends ConsumerStatefulWidget {
       _ActiveWorkoutScreenState();
 }
 
-class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
+class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
+    with WidgetsBindingObserver {
   String? _currentExerciseId; // manual override; cleared once that slot fills
   Timer? _ticker;
 
@@ -58,7 +62,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ScreenAwake.enable();
+    // Ask once up front so the backgrounded rest alert can actually post.
+    Notify.requestPermission();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       _maybeRestCue();
@@ -66,9 +73,16 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     });
   }
 
-  /// Vibrates once when rest crosses into the goal's target window, so the
-  /// phone can stay in a pocket between sets. Only fires on the transition —
-  /// resuming a stale screen stays silent.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back in the app — the pending "rest done" notification is now noise.
+    if (state == AppLifecycleState.resumed) Notify.cancel();
+  }
+
+  /// Vibrates + chimes once when rest crosses into the goal's target window,
+  /// so the phone can stay in a pocket between sets. Only fires on the
+  /// transition — resuming a stale screen stays silent. If the app is
+  /// backgrounded, a notification carries the cue instead.
   void _maybeRestCue() {
     final sets = ref.read(setsProvider(widget.workoutId)).value;
     if (sets == null || sets.isEmpty) return;
@@ -87,8 +101,17 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         day.slots.every((s) {
           if (w?.skipped.contains(s.exerciseId) ?? false) return true;
           final id = w?.effectiveExerciseId(s.exerciseId) ?? s.exerciseId;
-          return sets.where((x) => x.exerciseId == id).length >= s.sets;
+          return sets
+                  .where((x) => x.exerciseId == id && !x.isWarmup)
+                  .length >=
+              s.sets;
         })) {
+      _restCuedSetId = last.id;
+      return;
+    }
+    // Mid-superset there is no rest window — you're meant to be moving to the
+    // partner exercise, not waiting for a buzz.
+    if (day != null && _supersetNextName(w, day, sets) != null) {
       _restCuedSetId = last.id;
       return;
     }
@@ -106,13 +129,49 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       Future.delayed(const Duration(milliseconds: 400), () {
         if (mounted) HapticFeedback.heavyImpact();
       });
+      // Audible with the screen off — haptics alone are easy to miss with the
+      // phone on a bench.
+      Notify.chime();
+      if (WidgetsBinding.instance.lifecycleState !=
+          AppLifecycleState.resumed) {
+        Notify.restDone('Rest done', 'Time for your next set.');
+      }
     }
+  }
+
+  /// When the exercise of the most recently logged set is half of a superset
+  /// pair whose partner still has sets to do, returns the partner's display
+  /// name (else null). Drives the "go to X" banner and mutes the rest cue.
+  String? _supersetNextName(
+      Workout? w, ProgramDay day, List<WorkoutSet> sets) {
+    if (w == null || w.supersets.isEmpty || sets.isEmpty) return null;
+    final lastExId = sets.last.exerciseId;
+    // Map the effective exercise id back to its program slot.
+    String? slotId;
+    for (final s in day.slots) {
+      if (w.effectiveExerciseId(s.exerciseId) == lastExId) {
+        slotId = s.exerciseId;
+        break;
+      }
+    }
+    if (slotId == null) return null;
+    final partner = w.supersetPartner(slotId);
+    if (partner == null || w.skipped.contains(partner)) return null;
+    final slot = day.slots.where((s) => s.exerciseId == partner).firstOrNull;
+    if (slot == null) return null;
+    final partnerExId = w.effectiveExerciseId(partner);
+    final done =
+        sets.where((x) => x.exerciseId == partnerExId && !x.isWarmup).length;
+    if (done >= slot.sets) return null;
+    return ref.read(exerciseMapProvider)[partnerExId]?.name ?? partnerExId;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ScreenAwake.disable();
     Speaker.stop();
+    Notify.cancel();
     _ticker?.cancel();
     _voice.cancel();
     super.dispose();
@@ -156,8 +215,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     String eff(String slotId) =>
         workout?.effectiveExerciseId(slotId) ?? slotId;
 
-    int doneFor(String id) =>
-        allSets.where((x) => x.exerciseId == eff(id)).length;
+    // Warm-up sets are ramp work — they never fill a programmed slot.
+    int doneFor(String id) => allSets
+        .where((x) => x.exerciseId == eff(id) && !x.isWarmup)
+        .length;
 
     bool slotDone(ProgramSlot s) =>
         skipped.contains(s.exerciseId) || doneFor(s.exerciseId) >= s.sets;
@@ -187,6 +248,18 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     final isSkipped = skipped.contains(currentId);
     final exSets =
         allSets.where((s) => s.exerciseId == currentExId).toList();
+    final workingDone = exSets.where((s) => !s.isWarmup).length;
+    final supersetPartnerId = workout?.supersetPartner(currentId);
+    final partnerName = supersetPartnerId == null
+        ? null
+        : exMap[eff(supersetPartnerId)]?.name ?? supersetPartnerId;
+    // Post-session check-in from the last time(s) this day was trained →
+    // rule-based volume advice for today.
+    final ({SessionFeedback? latest, SessionFeedback? previous}) fb =
+        sessions == null
+            ? (latest: null, previous: null)
+            : recentFeedbackForDay(sessions, widget.dayId);
+    final advice = volumeAdviceFor(latest: fb.latest, previous: fb.previous);
     // Skipped slots drop out of the planned total so the progress bar can
     // still reach 100% on a session where something had to be dropped. Done
     // sets are counted per slot and capped, so skipping a part-finished
@@ -306,7 +379,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                       ? const Icon(Icons.block, size: 16)
                       : (s.exerciseId != eff(s.exerciseId)
                           ? const Icon(Icons.swap_horiz, size: 16)
-                          : null),
+                          : (workout?.supersetPartner(s.exerciseId) != null
+                              ? const Icon(Icons.link, size: 16)
+                              : null)),
                   label: Text(slotSkipped
                       ? '$name  skipped'
                       : (done > 0 ? '$name  $done/${s.sets}' : name)),
@@ -320,6 +395,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               children: [
+                // Rule-based volume advice from the last check-in on this
+                // program day (trim a set / room to add one / easy day).
+                if (advice.advice != VolumeAdvice.keep)
+                  _adviceCard(theme, advice),
                 // The cue for the exercise just completed, shown above the new
                 // one — auto-advance otherwise moves on before the line
                 // carrying the next-session call is ever rendered.
@@ -329,18 +408,38 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   _finishedExerciseCue(
                       theme, exMap[eff(_coachForExercise!)]?.name),
                 _header(theme, currentEx?.name ?? currentExId, currentSlot,
-                    exSets.length,
+                    workingDone,
                     skipped: isSkipped,
                     swapped: isSwapped,
+                    supersetted: supersetPartnerId != null,
+                    canSuperset:
+                        currentIndex < day.slots.length - 1 || supersetPartnerId != null,
                     onSkip: () => _toggleSkip(currentId, !isSkipped),
                     onSwap: () => _swapExercise(currentId, currentExId),
                     onNoEquipment: () => _noEquipment(currentId, currentExId),
                     onUndoSwap:
                         isSwapped ? () => _swapExercise(currentId, null) : null,
+                    onSuperset: () =>
+                        _toggleSuperset(day, currentIndex, currentId),
+                    onNote: () => _editNote(currentExId, currentEx),
                     onInfo: currentEx == null
                         ? null
                         : () => showExerciseInfoSheet(context, currentEx)),
+                if (supersetPartnerId != null && partnerName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: _line(theme, Icons.link,
+                        'Superset with $partnerName — alternate sets, rest after the pair.'),
+                  ),
                 if (isSkipped) _skippedNotice(theme),
+                if (sessions != null) ...[
+                  ..._lastTimeRow(
+                      theme, sessions, currentExId, currentSlot.repLow),
+                ],
+                if ((currentEx?.note ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  _line(theme, Icons.sticky_note_2_outlined, currentEx!.note!),
+                ],
                 if (cue != null) ...[
                   const SizedBox(height: 6),
                   _line(theme, Icons.tips_and_updates_outlined, cue),
@@ -349,10 +448,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   _plateLine(theme, workingWeight),
                 const SizedBox(height: 12),
                 ?warmupCard,
-                ...exSets
-                    .asMap()
-                    .entries
-                    .map((e) => _setRow(theme, e.key, e.value)),
+                // Number only working sets — warm-ups get a "W-up" tag and
+                // don't advance the count.
+                ...() {
+                  var wi = 0;
+                  return exSets
+                      .map((s) => _setRow(theme, s.isWarmup ? 0 : wi++, s))
+                      .toList();
+                }(),
                 if (exSets.isEmpty && warmupCard == null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -369,7 +472,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                     padding: const EdgeInsets.only(top: 12),
                     child: _completeCard(theme),
                   )
-                else if (exSets.length >= currentSlot.sets &&
+                else if (workingDone >= currentSlot.sets &&
                     currentIndex < day.slots.length - 1)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -394,7 +497,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                     // Pinned here so the countdown is always visible mid-set,
                     // not buried in the scrolling set list.
                     if (allSets.isNotEmpty) ...[
-                      _restBanner(theme, allSets, goal),
+                      _restBanner(theme, allSets, goal,
+                          supersetNext:
+                              _supersetNextName(workout, day, allSets)),
                       const SizedBox(height: 10),
                     ],
                     Row(
@@ -437,10 +542,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     int done, {
     required bool skipped,
     required bool swapped,
+    bool supersetted = false,
+    bool canSuperset = false,
     required VoidCallback onSkip,
     required VoidCallback onSwap,
     required VoidCallback onNoEquipment,
     VoidCallback? onUndoSwap,
+    VoidCallback? onSuperset,
+    VoidCallback? onNote,
     VoidCallback? onInfo,
   }) {
     final reps = slot.repLow == slot.repHigh
@@ -480,6 +589,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                 'swap' => onSwap(),
                 'noequip' => onNoEquipment(),
                 'unswap' => onUndoSwap?.call(),
+                'superset' => onSuperset?.call(),
+                'note' => onNote?.call(),
                 _ => null,
               },
               itemBuilder: (_) => [
@@ -495,6 +606,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                 if (swapped)
                   const PopupMenuItem(
                       value: 'unswap', child: Text('Back to programmed')),
+                if (canSuperset)
+                  PopupMenuItem(
+                      value: 'superset',
+                      child: Text(supersetted
+                          ? 'Remove superset'
+                          : 'Superset with next')),
+                const PopupMenuItem(
+                    value: 'note', child: Text('Exercise note…')),
               ],
             ),
           ],
@@ -561,6 +680,110 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           ),
         ),
       );
+
+  /// "Last time: 60 kg × 8·8·7 (26 Jul)" — the raw previous performance, so
+  /// the lifter sees what to beat without doing chart archaeology mid-set.
+  List<Widget> _lastTimeRow(ThemeData theme, List<SessionData> sessions,
+      String exId, int repLow) {
+    final last = lastPerformanceFor(sessions, exId, repLow);
+    if (last == null || last.reps.isEmpty) return const [];
+    final reps = last.reps.join('·');
+    final what = last.workingWeightKg > 0
+        ? '${fmtKg(last.workingWeightKg)} kg × $reps'
+        : '$reps reps';
+    return [
+      const SizedBox(height: 6),
+      _line(theme, Icons.history,
+          'Last time: $what (${DateFormat('d MMM').format(last.date)})'),
+    ];
+  }
+
+  Widget _adviceCard(ThemeData theme, VolumeAdviceResult advice) {
+    final icon = switch (advice.advice) {
+      VolumeAdvice.addSet => Icons.trending_up,
+      VolumeAdvice.trimSet => Icons.trending_down,
+      VolumeAdvice.easyDay => Icons.healing_outlined,
+      VolumeAdvice.keep => Icons.check,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        color: theme.colorScheme.surfaceContainerHigh,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: theme.colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('From your last check-in',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant)),
+                    Text(advice.message, style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Pairs [slotId] with the next slot in the day (or unpairs it). Session-
+  /// scoped, like swaps — the program itself is untouched.
+  void _toggleSuperset(ProgramDay day, int currentIndex, String slotId) {
+    final w = _workout;
+    if (w == null) return;
+    final next = {...w.supersets};
+    if (w.supersetPartner(slotId) != null) {
+      next.removeWhere((k, v) => k == slotId || v == slotId);
+    } else {
+      if (currentIndex >= day.slots.length - 1) return;
+      final partner = day.slots[currentIndex + 1].exerciseId;
+      // A slot can only be in one pair.
+      next.removeWhere((k, v) => k == partner || v == partner);
+      next[slotId] = partner;
+    }
+    ref.read(dbProvider).setSupersets(widget.workoutId, next);
+  }
+
+  /// Persistent note on the exercise doc ("seat at 4", "thumbless grip") —
+  /// carries forward and shows every session, unlike workout notes.
+  Future<void> _editNote(String exerciseId, Exercise? ex) async {
+    final ctrl = TextEditingController(text: ex?.note ?? '');
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: Text(ex?.name ?? 'Exercise note'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          minLines: 1,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: 'Seat height, grip, cues to remember…',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dctx).pop(null),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.of(dctx).pop(ctrl.text),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (saved == null) return;
+    ref.read(dbProvider).saveExerciseNote(exerciseId, saved);
+  }
 
   Widget _skippedNotice(ThemeData theme) => Padding(
         padding: const EdgeInsets.only(top: 10),
@@ -692,6 +915,12 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       );
 
   Widget _setRow(ThemeData theme, int index, WorkoutSet s) {
+    final typeTag = switch (s.type) {
+      SetType.warmup => 'W-up',
+      SetType.drop => 'Drop',
+      SetType.failure => 'Fail',
+      SetType.normal => null,
+    };
     return InkWell(
       onTap: () => _editSet(s),
       borderRadius: BorderRadius.circular(8),
@@ -701,7 +930,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           children: [
             SizedBox(
                 width: 48,
-                child: Text('Set ${index + 1}',
+                child: Text(s.isWarmup ? 'W-up' : 'Set ${index + 1}',
                     style:
                         TextStyle(color: theme.colorScheme.onSurfaceVariant))),
             Expanded(
@@ -709,9 +938,27 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   s.durationSec != null
                       ? '${(s.durationSec! / 60).round()} min'
                       : '${fmtKg(s.weightKg)} kg × ${s.reps}',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: s.isWarmup
+                          ? theme.colorScheme.onSurfaceVariant
+                          : null)),
             ),
+            if (typeTag != null && !s.isWarmup)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8)),
+                  child: Text(typeTag,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
             if (s.rpe != null)
               Padding(
                   padding: const EdgeInsets.only(right: 10),
@@ -741,9 +988,11 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       increment: ex?.incrementKg ?? 2.5,
       bodyweight: ex?.bodyweight ?? false,
       cardio: ex?.cardio ?? false,
+      dumbbellPair: ex?.loadType == LoadType.dumbbell,
       initialDurationMin:
           s.durationSec != null ? (s.durationSec! / 60).round() : 20,
       initialRpe: s.rpe,
+      initialType: s.type,
       confirmLabel: 'Save changes',
     );
     if (result == null || !mounted) return;
@@ -759,6 +1008,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             reps: result.reps,
             weightKg: result.weight,
             rpe: result.rpe,
+            type: result.type,
+            note: s.note,
             durationSec: result.durationSec,
             startedAt: s.startedAt,
             loggedAt: s.loggedAt,
@@ -963,8 +1214,19 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   /// Shared rest-window state for the normal banner and the TV layout.
+  /// [supersetNext] short-circuits the countdown: mid-pair the right move is
+  /// straight to the partner exercise, not a rest window.
   ({String headline, String detail, Color color, double? progress}) _restInfo(
-      ThemeData theme, List<WorkoutSet> allSets, Goal goal) {
+      ThemeData theme, List<WorkoutSet> allSets, Goal goal,
+      {String? supersetNext}) {
+    if (supersetNext != null) {
+      return (
+        headline: 'Superset — go to $supersetNext',
+        detail: 'minimal rest, then back for the pair rest',
+        color: SpotterColors.up,
+        progress: null,
+      );
+    }
     final last = allSets.last;
     final elapsed = DateTime.now().difference(last.loggedAt);
     final target = restTargetFor(goal);
@@ -995,9 +1257,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _restBanner(ThemeData theme, List<WorkoutSet> allSets, Goal goal) {
+  Widget _restBanner(ThemeData theme, List<WorkoutSet> allSets, Goal goal,
+      {String? supersetNext}) {
     if (allSets.isEmpty) return const SizedBox.shrink();
-    final info = _restInfo(theme, allSets, goal);
+    final info = _restInfo(theme, allSets, goal, supersetNext: supersetNext);
     final headline = info.headline;
     final detail = info.detail;
     final color = info.color;
@@ -1085,13 +1348,18 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       missedPreviousSession: ctx.missedPrev,
       risingRpeAtLoad: ctx.risingRpe,
       bodyweight: ex?.bodyweight ?? false,
+      loadDoubled: ex?.loadType == LoadType.dumbbell,
+      bodyweightKg: (ex?.bodyweight ?? false)
+          ? (ref.read(profileProvider).value?.weightKg ?? 0)
+          : 0,
     );
+    final working = exSets.where((x) => !x.isWarmup).toList();
     final hint = autoRegulate(
-      repsDone: exSets.map((e) => e.reps).toList(),
-      rpeDone: exSets.map((e) => e.rpe).toList(),
+      repsDone: working.map((e) => e.reps).toList(),
+      rpeDone: working.map((e) => e.rpe).toList(),
       repLow: slot.repLow,
       repHigh: slot.repHigh,
-      setsDone: exSets.length,
+      setsDone: working.length,
       setsTarget: slot.sets,
       unloaded: (ex?.bodyweight ?? false) && s.workingWeightKg == 0,
     );
@@ -1197,6 +1465,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       increment: ex?.incrementKg ?? 2.5,
       bodyweight: ex?.bodyweight ?? false,
       cardio: ex?.cardio ?? false,
+      dumbbellPair: ex?.loadType == LoadType.dumbbell,
       initialDurationMin: exSets.isNotEmpty && exSets.last.durationSec != null
           ? (exSets.last.durationSec! / 60).round()
           : 20,
@@ -1251,6 +1520,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       increment: ex?.incrementKg ?? 2.5,
       bodyweight: ex?.bodyweight ?? false,
       cardio: ex?.cardio ?? false,
+      dumbbellPair: ex?.loadType == LoadType.dumbbell,
       initialRpe: parsed.rpe,
     );
     if (result == null || !context.mounted) return;
@@ -1298,11 +1568,15 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       reps: result.reps,
       weightKg: result.weight,
       rpe: result.rpe,
+      type: result.type,
       durationSec: result.durationSec,
       startedAt: started,
       loggedAt: DateTime.now(),
     );
     db.addSet(widget.workoutId, logged);
+
+    // A warm-up is ramp work: no PR check, no coach reaction, no auto-advance.
+    if (result.type == SetType.warmup) return;
 
     final name = ex?.name ?? exId;
     String? prText;
@@ -1333,10 +1607,34 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     // _runCoach speaks the cue instead if the call fails.
     if (ref.read(coachingProvider) == null) _say(cue);
 
-    // Selection complete? Clear the manual override so auto-advance resumes.
-    if (mounted &&
+    final workingLogged =
+        exSets.where((s) => !s.isWarmup).length + 1; // incl. this set
+
+    // Mid-superset: bounce straight to the partner exercise so the alternating
+    // flow drives itself.
+    final w = _workout;
+    final partner = w?.supersetPartner(slot.exerciseId);
+    if (mounted && w != null && partner != null) {
+      final program = ref.read(programProvider).value;
+      final day = program?.dayById(widget.dayId);
+      final pSlot =
+          day?.slots.where((s) => s.exerciseId == partner).firstOrNull;
+      if (pSlot != null && !w.skipped.contains(partner)) {
+        final pExId = w.effectiveExerciseId(partner);
+        final pDone = allSets
+            .where((x) => x.exerciseId == pExId && !x.isWarmup)
+            .length;
+        if (pDone < pSlot.sets) {
+          setState(() => _currentExerciseId = partner);
+        } else if (_currentExerciseId == slot.exerciseId &&
+            workingLogged >= slot.sets) {
+          setState(() => _currentExerciseId = null);
+        }
+      }
+    } else if (mounted &&
         _currentExerciseId == slot.exerciseId &&
-        exSets.length + 1 >= slot.sets) {
+        workingLogged >= slot.sets) {
+      // Selection complete? Clear the manual override so auto-advance resumes.
       setState(() => _currentExerciseId = null);
     }
     _runCoach(slot, ex, justLogged: logged, isPr: prText != null, fallback: cue);
@@ -1477,6 +1775,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     final exMap = ref.read(exerciseMapProvider);
     final sessions = ref.read(recentSessionsProvider).value ?? const [];
     final prMap = ref.read(prMapProvider);
+    final profile = ref.read(profileProvider).value;
     final summary = buildWorkoutSummary(
       day: day,
       sets: allSets,
@@ -1486,6 +1785,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       startedAt: startedAt,
       skipped: _workout?.skipped ?? const [],
       swaps: _workout?.swaps ?? const {},
+      bodyweightKg: profile?.weightKg,
     );
 
     // Cool-down: stretches matched to what this session actually trained.
@@ -1508,8 +1808,18 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         await showWorkoutSummarySheet(context, summary, stretches: stretches);
     if (result == null || !context.mounted) return; // keep training
 
-    db.finishWorkout(widget.workoutId, notes: result.notes);
+    db.finishWorkout(widget.workoutId,
+        notes: result.notes, feedback: result.feedback);
     _upsertPrs(allSets, prMap, sessions);
+    Notify.cancel();
+    // Best-effort Health Connect write — never blocks the finish flow.
+    if (profile?.syncHealth ?? false) {
+      unawaited(HealthSync.writeWorkout(
+        start: startedAt,
+        end: DateTime.now(),
+        title: 'Spotter — ${day.name}',
+      ));
+    }
     // clear, not removeCurrent: the messenger is app-level, so a queued Undo
     // would otherwise be promoted onto the Today screen and re-add a set into
     // the workout we just closed.
@@ -1752,6 +2062,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     var best = floor;
     for (final sess in sessions) {
       for (final s in sess.setsFor(exerciseId)) {
+        if (s.isWarmup) continue;
         if (s.weightKg == 0 && s.reps > best) best = s.reps;
       }
     }
@@ -1782,6 +2093,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       var bestR = 0;
       var bestReps = 0;
       for (final s in sets) {
+        if (s.isWarmup) continue; // ramp work isn't a record
         final e = epley1RM(s.weightKg, s.reps);
         if (e > bestEst) {
           bestEst = e;

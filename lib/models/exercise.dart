@@ -15,6 +15,10 @@ class Exercise {
   /// reps × kg, and excluded from progression/1RM.
   final bool cardio;
 
+  /// Persistent note that carries forward between sessions ("seat at 4",
+  /// "thumbless grip") — shown every time the exercise comes up.
+  final String? note;
+
   const Exercise({
     required this.id,
     required this.name,
@@ -26,6 +30,7 @@ class Exercise {
     this.loadType = LoadType.machine,
     this.bodyweight = false,
     this.cardio = false,
+    this.note,
   });
 
   factory Exercise.fromMap(String id, Map<String, dynamic> m) => Exercise(
@@ -39,6 +44,7 @@ class Exercise {
         loadType: loadTypeFromName(m['load_type'] as String?),
         bodyweight: m['bodyweight'] as bool? ?? false,
         cardio: m['cardio'] as bool? ?? false,
+        note: m['note'] as String?,
       );
 
   Map<String, dynamic> toMap() => {
@@ -51,5 +57,6 @@ class Exercise {
         'load_type': loadType.name,
         'bodyweight': bodyweight,
         'cardio': cardio,
+        if (note != null) 'note': note,
       };
 }

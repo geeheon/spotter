@@ -14,6 +14,10 @@ class Profile {
   /// Speak coaching cues aloud between sets (Android TTS).
   final bool speakCues;
 
+  /// Write finished workouts to Health Connect (off until enabled in
+  /// Settings, where the permission is requested).
+  final bool syncHealth;
+
   const Profile({
     required this.name,
     this.sex = '',
@@ -24,6 +28,7 @@ class Profile {
     this.units = 'kg',
     this.createdAt,
     this.speakCues = true,
+    this.syncHealth = false,
   });
 
   factory Profile.fromMap(Map<String, dynamic> m) => Profile(
@@ -36,6 +41,7 @@ class Profile {
         units: m['units'] as String? ?? 'kg',
         createdAt: asDateTime(m['created_at']),
         speakCues: m['speak_cues'] as bool? ?? true,
+        syncHealth: m['sync_health'] as bool? ?? false,
       );
 
   Map<String, dynamic> toMap() => {
@@ -48,6 +54,7 @@ class Profile {
         'units': units,
         'created_at': createdAt,
         'speak_cues': speakCues,
+        'sync_health': syncHealth,
       };
 
   Profile copyWith({
@@ -60,6 +67,7 @@ class Profile {
     String? units,
     DateTime? createdAt,
     bool? speakCues,
+    bool? syncHealth,
   }) =>
       Profile(
         name: name ?? this.name,
@@ -71,5 +79,6 @@ class Profile {
         units: units ?? this.units,
         createdAt: createdAt ?? this.createdAt,
         speakCues: speakCues ?? this.speakCues,
+        syncHealth: syncHealth ?? this.syncHealth,
       );
 }

@@ -56,3 +56,9 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // NotificationCompat + FileProvider for the spotter/notify and
+    // spotter/share MethodChannels (rest alerts, CSV export).
+    implementation("androidx.core:core-ktx:1.13.1")
+}
