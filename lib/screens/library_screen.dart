@@ -143,44 +143,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  /// Copies a library exercise into the owner's Firestore exercise list with
-  /// sensible defaults (8–12 reps, 2.5 kg steps) — editable later like any
-  /// seeded exercise. Write is deliberately unawaited (offline-safe).
+  /// Copies a library exercise into the owner's Firestore exercise list.
+  /// Write is deliberately unawaited (offline-safe).
   void _add(LibraryExercise e) {
-    final id = normalizeExerciseName(e.name).replaceAll(' ', '_');
-    final exercise = Exercise(
-      id: id,
-      name: e.name,
-      primaryMuscle: e.primaryMuscles.join(' / '),
-      equipmentRef: e.equipment.isEmpty ? 'Bodyweight' : e.equipment.first,
-      repRangeLow: 8,
-      repRangeHigh: 12,
-      loadType: _loadTypeFor(e.equipment),
-      bodyweight: e.equipment.isEmpty || e.equipment.every(_bodyweightRigs.contains),
-    );
-    ref.read(dbProvider).exercises.doc(id).set(exercise.toMap());
+    final exercise = exerciseFromLibrary(e);
+    ref.read(dbProvider).exercises.doc(exercise.id).set(exercise.toMap());
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('${e.name} added to your exercises'),
         duration: const Duration(seconds: 2)));
-  }
-
-  static const _bodyweightRigs = {
-    'pull-up bar', 'dip bars', "captain's chair", 'bench',
-    'hyperextension bench', 'push-up bars', 'plyo box',
-  };
-
-  LoadType _loadTypeFor(List<String> equipment) {
-    if (equipment.isEmpty || equipment.every(_bodyweightRigs.contains)) {
-      return LoadType.bodyweight;
-    }
-    if (equipment.contains('barbell') || equipment.contains('smith machine')) {
-      return LoadType.barbell;
-    }
-    if (equipment.contains('dumbbell') || equipment.contains('kettlebell')) {
-      return LoadType.dumbbell;
-    }
-    if (equipment.contains('cable')) return LoadType.cable;
-    return LoadType.machine;
   }
 }
 
@@ -215,7 +185,7 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
       return const SizedBox(
           height: 300, child: Center(child: CircularProgressIndicator()));
     }
-    final selected = _selected ??= eq.gymItems.toSet();
+    final selected = _selected ??= expandGymItems(eq.gymItems);
     final available = lib.availableFit(selected).length;
 
     return DraggableScrollableSheet(
@@ -310,20 +280,7 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
     Navigator.of(context).pop();
   }
 
-  /// Class names are lowercase ("dumbbell", "smith machine") — show them
-  /// capitalized, with friendlier wording for the ambiguous ones.
-  String _itemLabel(String name) {
-    const labels = {
-      'machine': 'Weight machine (pin-loaded)',
-      'cable': 'Cable machine / pulley',
-      'assisted machine': 'Assisted pull-up / dip machine',
-      'trx': 'TRX / suspension straps',
-      'smith machine': 'Smith machine (guided bar)',
-      'bosu': 'Bosu balance trainer',
-    };
-    final l = labels[name] ?? name;
-    return l[0].toUpperCase() + l.substring(1);
-  }
+  String _itemLabel(String name) => gymClassLabel(name);
 
   /// A representative exercise still per equipment class: the first exercise
   /// that needs exactly this one item, else the first that needs it at all.
@@ -346,8 +303,17 @@ class _EquipmentPickerState extends ConsumerState<_EquipmentPicker> {
   static const _classDescriptions = <String, String>{
     'barbell':
         'Bar + plates. Also covers squat rack / power cage work — no separate rack option needed.',
-    'machine':
-        'Any seated machine with a weight stack and pin — seated row, pec deck / fly, leg extension, leg curl, machine press…',
+    'leg extension machine':
+        'Padded roller you kick up against — a bench leg-developer attachment counts.',
+    'leg curl machine':
+        'Seated, lying or standing hamstring curl — a bench leg-developer counts.',
+    'row machine': 'Chest-supported or lever seated row station, or a T-bar.',
+    'shoulder machine': 'Seated overhead press or lateral raise machine.',
+    'arm machine': 'Preacher curl, triceps press or weighted dip machine.',
+    'hip abduction machine': 'Seated or standing inner/outer thigh machine.',
+    'glute machine': 'Kickback, glute bridge or hip thrust machine.',
+    'squat machine': 'Belt squat or pendulum squat station.',
+    'sled': 'Push/drag sled (prowler).',
     'cable':
         'Adjustable pulley with a weight stack — cable rows, flys, pushdowns. Count a rack amended with pulleys as this.',
     'smith machine': 'Barbell fixed on vertical rails.',

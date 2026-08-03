@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/db.dart';
+import '../data/exercise_library.dart';
 import '../data/history.dart';
 import '../engine/engine.dart';
 import '../models/models.dart';
@@ -55,7 +56,7 @@ final equipmentProvider = FutureProvider<Equipment>((ref) async {
 /// Gym-library equipment the owner selected in Settings. Empty set = not
 /// configured, which the library treats as "show everything".
 final ownedGymEquipmentProvider = Provider<Set<String>>((ref) =>
-    ref.watch(equipmentProvider).value?.gymItems.toSet() ?? const <String>{});
+    expandGymItems(ref.watch(equipmentProvider).value?.gymItems ?? const []));
 
 /// Dated scale-weight entries, newest first.
 final bodyweightProvider = StreamProvider<List<BodyweightEntry>>(

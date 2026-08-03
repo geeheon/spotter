@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/models.dart';
+
 /// Bundled reference libraries — read-only asset data, nothing here touches
 /// Firestore. Loaded lazily the first time something needs them, then cached
 /// by the provider for the app's lifetime.
@@ -171,13 +173,13 @@ const fitEquipmentGroups = <String, List<String>>{
   'Free weights': ['barbell', 'dumbbell', 'kettlebell', 'ankle weights'],
   'Machines & stations': [
     'cable',
-    'machine',
     'smith machine',
     'leg press',
     'hack squat machine',
     'assisted machine',
     'cardio machine',
   ],
+  'Weight machines': machineSubclasses,
   'Bars & benches': [
     'pull-up bar',
     'dip bars',
@@ -196,11 +198,103 @@ const fitEquipmentGroups = <String, List<String>>{
     'ab wheel',
     'battle ropes',
     'bosu',
+    'sled',
     'sledgehammer',
     'hand gripper',
     'bicycle',
   ],
 };
+
+/// Per-machine classes that replaced the old generic "machine" class
+/// (tools/prepare_fitlib.py MACHINE_SUBTYPES). Order = picker order.
+const machineSubclasses = <String>[
+  'chest press machine',
+  'fly machine',
+  'row machine',
+  'lat pulldown machine',
+  'shoulder machine',
+  'arm machine',
+  'leg extension machine',
+  'leg curl machine',
+  'calf machine',
+  'hip abduction machine',
+  'glute machine',
+  'ab machine',
+  'back extension machine',
+  'squat machine',
+];
+
+/// Saved equipment selections from before the machine split may contain the
+/// legacy 'machine' class; expand it so those users keep seeing everything
+/// they used to until they re-save the picker.
+Set<String> expandGymItems(Iterable<String> raw) {
+  final out = raw.toSet();
+  if (out.remove('machine')) out.addAll(machineSubclasses);
+  return out;
+}
+
+/// Friendlier wording for the class names that are cryptic on their own;
+/// anything unlisted is just shown capitalized.
+const _gymClassLabels = <String, String>{
+  'cable': 'Cable machine / pulley',
+  'assisted machine': 'Assisted pull-up / dip machine',
+  'trx': 'TRX / suspension straps',
+  'smith machine': 'Smith machine (guided bar)',
+  'bosu': 'Bosu balance trainer',
+  'fly machine': 'Pec deck / fly machine',
+  'row machine': 'Row machine (seated / T-bar)',
+  'shoulder machine': 'Shoulder press machine',
+  'arm machine': 'Arm machine (curl / dips)',
+  'calf machine': 'Calf raise machine',
+  'hip abduction machine': 'Hip abduction / adduction machine',
+  'glute machine': 'Glute machine (kickback / thrust)',
+  'ab machine': 'Ab crunch machine',
+  'back extension machine': 'Back extension machine (seated)',
+  'squat machine': 'Squat machine (belt / pendulum)',
+};
+
+String gymClassLabel(String cls) {
+  final l = _gymClassLabels[cls] ?? cls;
+  return l[0].toUpperCase() + l.substring(1);
+}
+
+/// Rigs you load with bodyweight only — used to pick a default load type when
+/// a library exercise is copied into the owner's exercise list.
+const _bodyweightRigs = {
+  'pull-up bar', 'dip bars', "captain's chair", 'bench',
+  'hyperextension bench', 'push-up bars', 'plyo box',
+};
+
+LoadType _loadTypeForEquipment(List<String> equipment) {
+  if (equipment.isEmpty || equipment.every(_bodyweightRigs.contains)) {
+    return LoadType.bodyweight;
+  }
+  if (equipment.contains('barbell') || equipment.contains('smith machine')) {
+    return LoadType.barbell;
+  }
+  if (equipment.contains('dumbbell') || equipment.contains('kettlebell')) {
+    return LoadType.dumbbell;
+  }
+  if (equipment.contains('cable')) return LoadType.cable;
+  return LoadType.machine;
+}
+
+/// Copies a library exercise into the owner's exercise shape with sensible
+/// defaults (8–12 reps, 2.5 kg steps) — editable later like any seeded one.
+Exercise exerciseFromLibrary(LibraryExercise e) {
+  final id = normalizeExerciseName(e.name).replaceAll(' ', '_');
+  return Exercise(
+    id: id,
+    name: e.name,
+    primaryMuscle: e.primaryMuscles.join(' / '),
+    equipmentRef: e.equipment.isEmpty ? 'Bodyweight' : e.equipment.first,
+    repRangeLow: 8,
+    repRangeHigh: 12,
+    loadType: _loadTypeForEquipment(e.equipment),
+    bodyweight:
+        e.equipment.isEmpty || e.equipment.every(_bodyweightRigs.contains),
+  );
+}
 
 /// Collapses a name for lookup: lowercase, alphanumeric words only, with a
 /// few gym-shorthand tokens expanded so e.g. "DB Lateral Raise" can meet

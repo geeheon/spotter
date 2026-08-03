@@ -92,6 +92,24 @@ void main() {
         contains('45-degree incline dumbbell bench press'));
   });
 
+  test('machine class is split per machine', () {
+    // The generic "machine" class no longer exists in the data...
+    expect(library.fit.any((e) => e.equipment.contains('machine')), isFalse);
+    // ...having been replaced by per-machine classes.
+    expect(library.findByName('Seated row machine')?.equipment,
+        ['row machine']);
+    expect(library.findByName('Seated leg extensions')?.equipment,
+        ['leg extension machine']);
+    expect(library.findByName('Seated pec fly')?.equipment, ['fly machine']);
+  });
+
+  test('legacy saved "machine" selection expands to all subclasses', () {
+    final expanded = expandGymItems(const ['machine', 'barbell']);
+    expect(expanded, isNot(contains('machine')));
+    expect(expanded, containsAll(machineSubclasses));
+    expect(expanded, contains('barbell'));
+  });
+
   test('every fit equipment class appears in the picker catalog', () {
     final catalog = fitEquipmentGroups.values.expand((v) => v).toSet();
     for (final e in library.fit) {

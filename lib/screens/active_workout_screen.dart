@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../coaching/set_cue.dart';
 import '../data/exercise_cues.dart';
+import '../data/exercise_library.dart';
 import '../widgets/exercise_info_sheet.dart';
 import '../data/history.dart';
 import '../engine/engine.dart';
@@ -332,6 +333,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                     swapped: isSwapped,
                     onSkip: () => _toggleSkip(currentId, !isSkipped),
                     onSwap: () => _swapExercise(currentId, currentExId),
+                    onNoEquipment: () => _noEquipment(currentId, currentExId),
                     onUndoSwap:
                         isSwapped ? () => _swapExercise(currentId, null) : null,
                     onInfo: currentEx == null
@@ -436,6 +438,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     required bool swapped,
     required VoidCallback onSkip,
     required VoidCallback onSwap,
+    required VoidCallback onNoEquipment,
     VoidCallback? onUndoSwap,
     VoidCallback? onInfo,
   }) {
@@ -474,6 +477,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
               onSelected: (v) => switch (v) {
                 'skip' => onSkip(),
                 'swap' => onSwap(),
+                'noequip' => onNoEquipment(),
                 'unswap' => onUndoSwap?.call(),
                 _ => null,
               },
@@ -484,6 +488,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         Text(skipped ? 'Un-skip exercise' : 'Skip exercise')),
                 const PopupMenuItem(
                     value: 'swap', child: Text('Swap exercise…')),
+                const PopupMenuItem(
+                    value: 'noequip',
+                    child: Text("Don't have the equipment…")),
                 if (swapped)
                   const PopupMenuItem(
                       value: 'unswap', child: Text('Back to programmed')),
@@ -1496,9 +1503,61 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     }
   }
 
+  /// "I don't have this equipment": records the gap by removing the exercise's
+  /// equipment classes from the owner's gym list (so the library stops
+  /// offering anything that needs them), then opens the swap picker.
+  Future<void> _noEquipment(String slotExerciseId, String current) async {
+    final lib = ref.read(exerciseLibraryProvider).value;
+    final name = ref.read(exerciseMapProvider)[current]?.name ?? current;
+    final needed = lib?.findByName(name)?.equipment ?? const <String>[];
+    if (needed.isEmpty) {
+      // No library match, or a bodyweight move — nothing to remember.
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              "Can't tell which equipment that needs — pick a swap instead.")));
+      return _swapExercise(slotExerciseId, current);
+    }
+    final labels = needed.map(gymClassLabel).join(', ');
+    final remove = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: Text('No $labels?'),
+        content: Text(
+            "$name needs: $labels. I'll take it off your gym equipment so the "
+            'library stops suggesting exercises that need it, then you pick a '
+            'replacement for this session.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.of(dctx).pop(true),
+              child: const Text('Remove & swap')),
+        ],
+      ),
+    );
+    if (remove != true || !mounted) return;
+
+    final eq = ref.read(equipmentProvider).value ?? const Equipment();
+    final items = expandGymItems(eq.gymItems)..removeAll(needed);
+    // An empty saved list means "not configured / show everything", so there
+    // is nothing to subtract the gap from — skip the write in that case.
+    if (eq.gymItems.isNotEmpty) {
+      ref
+          .read(dbProvider)
+          .equipmentDoc
+          .set(eq.copyWith(gymItems: items.toList()..sort()).toMap());
+      ref.invalidate(equipmentProvider);
+    }
+    await _swapExercise(slotExerciseId, current, owned: items);
+  }
+
   /// Substitutes another exercise for [slotExerciseId] this session, or clears
-  /// the substitution when [replacement] is null.
-  Future<void> _swapExercise(String slotExerciseId, String? current) async {
+  /// the substitution when [replacement] is null. [owned] overrides the
+  /// equipment set used to filter library suggestions — needed right after an
+  /// equipment write, while the provider is still reloading.
+  Future<void> _swapExercise(String slotExerciseId, String? current,
+      {Set<String>? owned}) async {
     final w = _workout;
     if (w == null) return;
 
@@ -1522,6 +1581,30 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           .where((e) => e.id == current || !taken.contains(e.id))
           .toList()
         ..sort((a, b) => a.name.compareTo(b.name));
+
+      // Library alternatives for the outgoing lift that fit the owner's
+      // equipment — this is the only consumer of the fitlib alternative ids.
+      final lib = ref.read(exerciseLibraryProvider).value;
+      final Set<String> ownedSet =
+          owned ?? ref.read(ownedGymEquipmentProvider);
+      final entry = lib
+          ?.findByName(ref.read(exerciseMapProvider)[current]?.name ?? current);
+      final existing = {for (final e in library) e.id};
+      final suggestions = <LibraryExercise>[];
+      if (lib != null && entry != null) {
+        for (final id in entry.alternatives) {
+          final alt = lib.fitById(id);
+          if (alt == null) continue;
+          if (ownedSet.isNotEmpty && !alt.equipment.every(ownedSet.contains)) {
+            continue;
+          }
+          final altId = normalizeExerciseName(alt.name).replaceAll(' ', '_');
+          if (existing.contains(altId) || taken.contains(altId)) continue;
+          suggestions.add(alt);
+          if (suggestions.length >= 8) break;
+        }
+      }
+
       replacement = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
@@ -1541,6 +1624,25 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   style: Theme.of(sctx).textTheme.bodySmall?.copyWith(
                       color: Theme.of(sctx).colorScheme.onSurfaceVariant)),
               const SizedBox(height: 12),
+              if (suggestions.isNotEmpty) ...[
+                Text('SUGGESTED — FITS YOUR EQUIPMENT',
+                    style: Theme.of(sctx).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(sctx).colorScheme.primary,
+                        letterSpacing: 1.2)),
+                for (final alt in suggestions)
+                  ListTile(
+                    title: Text(alt.name),
+                    subtitle: Text(alt.primaryMuscles.join(', '),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: const Icon(Icons.add_circle_outline),
+                    onTap: () => Navigator.of(sctx).pop('lib:${alt.id}'),
+                  ),
+                const Divider(height: 20),
+                Text('YOUR EXERCISES',
+                    style: Theme.of(sctx).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(sctx).colorScheme.primary,
+                        letterSpacing: 1.2)),
+              ],
               for (final e in options)
                 ListTile(
                   title: Text(e.name),
@@ -1583,6 +1685,16 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           ),
         );
         if (go != true || !mounted) return;
+      }
+
+      // A library suggestion has no exercise doc yet — create one so history,
+      // PRs and future swaps can key off its id like any other exercise.
+      if (replacement.startsWith('lib:')) {
+        final alt = lib?.fitById(int.parse(replacement.substring(4)));
+        if (alt == null) return;
+        final ex = exerciseFromLibrary(alt);
+        ref.read(dbProvider).exercises.doc(ex.id).set(ex.toMap());
+        replacement = ex.id;
       }
     }
 

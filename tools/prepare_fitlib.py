@@ -109,6 +109,43 @@ SUBSTRING_OVERRIDES = [
 # tag that the other 45 band exercises carry. Applied only if unresolved.
 BAND_TITLE = re.compile(r"\bbanded\b|resistance band", re.IGNORECASE)
 
+# --- rule 6: split the generic "machine" class into per-machine classes ---
+# The source data cannot distinguish a seated row from a leg curl (its
+# equipment_type codes mix them), but the 59 machine-tagged titles are
+# descriptive enough to classify by name. Ordered: first match wins. A few
+# rules reroute misfiled records to existing non-machine classes.
+MACHINE_SUBTYPES = [
+    (r"leg press", "leg press"),                     # misfiled: own class exists
+    (r"reverse hyperextension", "hyperextension bench"),
+    (r"sled push", "sled"),
+    (r"pec fly|machine fly|fly on the machine|chest fly|reverse fly|rear delt seated fly",
+     "fly machine"),
+    (r"t-bar row|row machine|machine one arm row|lever seated row", "row machine"),
+    (r"chest press|chest bench press", "chest press machine"),
+    (r"pulldown|pull-down|pullover", "lat pulldown machine"),
+    (r"shoulder press|lateral raise", "shoulder machine"),
+    (r"bicep curl|triceps|rotating bar weightlifting|seated dips", "arm machine"),
+    (r"leg extension", "leg extension machine"),
+    (r"leg curl|lying curl", "leg curl machine"),
+    (r"calf", "calf machine"),
+    (r"abduct|adduct", "hip abduction machine"),
+    (r"glute|hip.thrust|hip extension machine", "glute machine"),
+    (r"crunch", "ab machine"),
+    (r"back extension", "back extension machine"),
+    (r"belt squat|pendulum", "squat machine"),
+]
+MACHINE_SUBTYPES = [(re.compile(p, re.IGNORECASE), c) for p, c in MACHINE_SUBTYPES]
+
+
+def split_machine(title, equipment):
+    """Replace the generic 'machine' class with a per-machine class."""
+    if "machine" not in equipment:
+        return equipment, False
+    for pat, cls in MACHINE_SUBTYPES:
+        if pat.search(title):
+            return sorted((set(equipment) - {"machine"}) | {cls}), False
+    return equipment, True  # unmatched: keep generic class, report it
+
 
 def load_json(path):
     with io.open(path, "r", encoding="utf-8") as fh:
@@ -227,6 +264,7 @@ def main():
     zero_warnings = []
     titles = defaultdict(list)
     override_hits = Counter()
+    generic_machines = []  # ids that no MACHINE_SUBTYPES rule matched
 
     for rec in exercises:
         title = (rec.get("title") or "").strip()
@@ -248,6 +286,9 @@ def main():
             zero_warnings.append(rec["id"])
 
         equipment, source = resolve_equipment(rec, type1, type3)
+        equipment, generic = split_machine(title, equipment)
+        if generic:
+            generic_machines.append((rec["id"], title))
         source_freq[source] += 1
         if source == "override":
             override_hits[title] += 1
@@ -305,6 +346,10 @@ def main():
     missing = [t for t in TITLE_OVERRIDES if not override_hits.get(t)]
     print("\noverrides applied: %d records" % sum(override_hits.values()))
     print("  unmatched title overrides: %s" % (missing or "none"))
+
+    print("\nmachine split: %d records left GENERIC" % len(generic_machines))
+    for i, t in generic_machines:
+        print("  WARN %-4d %s" % (i, t))
 
     by_id = {r["id"]: r for r in records}
     probe = [216, 8, 246, 243, 32, 174, 10, 85, 4, 26, 29, 156, 15, 11, 27, 277]
