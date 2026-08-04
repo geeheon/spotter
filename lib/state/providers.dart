@@ -89,12 +89,13 @@ final todayDayProvider = Provider<ProgramDay?>((ref) {
   final program = ref.watch(programProvider).value;
   if (program == null) return null;
   final workouts = ref.watch(workoutsProvider).value ?? const [];
-  String? lastDay;
+  // Most recent first, one rotation cycle deep — enough to tell repeated days
+  // in the cycle apart (see Program.nextDayAfterHistory).
+  final recent = <String>[];
   for (final w in workouts) {
-    if (w.isFinished) {
-      lastDay = w.programDayId;
-      break;
-    }
+    if (!w.isFinished) continue;
+    recent.add(w.programDayId);
+    if (recent.length >= program.rotation.length) break;
   }
-  return program.nextDayAfter(lastDay);
+  return program.nextDayAfterHistory(recent);
 });

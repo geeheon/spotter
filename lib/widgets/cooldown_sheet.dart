@@ -116,28 +116,70 @@ class _CooldownSheetState extends State<_CooldownSheet> {
             ],
           ),
           const SizedBox(height: 12),
-          // Clips are drawn on white — same white card as the info sheet.
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              height: 260,
-              // Keyed so the player is rebuilt for each stretch.
-              child: KeyedSubtree(
-                key: ValueKey(s.exercise.id),
-                child: LoopVideo(
-                    asset: s.exercise.video!, thumb: s.exercise.thumb),
+          // Demo, name and written steps scroll; the countdown and controls
+          // below stay pinned — mid-stretch the lifter's hands are occupied
+          // and the timer must never be the thing that scrolled away.
+          Flexible(
+            child: SingleChildScrollView(
+              // Reset the scroll offset for each stretch, or step 4 of the
+              // previous one is what greets the next.
+              key: ValueKey(s.exercise.id),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Clips are drawn on white — same white card as the info
+                  // sheet.
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SizedBox(
+                      height: 260,
+                      // Keyed so the player is rebuilt for each stretch.
+                      child: KeyedSubtree(
+                        key: ValueKey(s.exercise.id),
+                        child: LoopVideo(
+                            asset: s.exercise.video!, thumb: s.exercise.thumb),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(s.exercise.name,
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(s.regionLabel, style: muted),
+                  // The video shows the shape; the steps say how to get into
+                  // it. A handful of entries ship none — then the clip alone
+                  // has to carry it.
+                  if (s.exercise.steps.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    for (var i = 0; i < s.exercise.steps.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              child: Text('${i + 1}.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant)),
+                            ),
+                            Expanded(
+                              child: Text(s.exercise.steps[i],
+                                  style: theme.textTheme.bodyMedium),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Text(s.exercise.name,
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w600)),
-          Text(s.regionLabel, style: muted),
           const SizedBox(height: 12),
           Center(
             child: Text(

@@ -131,12 +131,18 @@ class _VoiceCaptureSheetState extends State<_VoiceCaptureSheet> {
                   child: const Text('Cancel')),
               if (_failed)
                 FilledButton.icon(
+                  // Finite min width — the theme's Size.fromHeight(52) would
+                  // otherwise demand infinite width and overflow this Row.
+                  style:
+                      FilledButton.styleFrom(minimumSize: const Size(64, 44)),
                   onPressed: _begin,
                   icon: const Icon(Icons.refresh),
                   label: const Text('Try again'),
                 )
               else if (_error == null && _ready)
                 FilledButton.icon(
+                  style:
+                      FilledButton.styleFrom(minimumSize: const Size(64, 44)),
                   onPressed: () async {
                     await widget.voice.stop();
                     _finish(_text);
