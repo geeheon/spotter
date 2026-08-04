@@ -92,14 +92,42 @@ class Program {
     return null;
   }
 
-  /// The program day that follows [previousDayId] in the rotation, or the
-  /// first day if there is no history.
-  ProgramDay? nextDayAfter(String? previousDayId) {
+  /// The next program day given [recent] — finished program-day ids, most
+  /// recent FIRST.
+  ///
+  /// The last day alone is not enough to place you in the rotation: a day may
+  /// repeat within one cycle (['A','B','A','C']). Matching only the last id
+  /// always landed on its first occurrence, so after the second A the next day
+  /// came out B and Workout C was never reachable. Walking the history
+  /// backwards against the rotation disambiguates the repeats.
+  ProgramDay? nextDayAfterHistory(List<String> recent) {
     if (days.isEmpty) return null;
     if (rotation.isEmpty) return days.first;
-    if (previousDayId == null) return dayById(rotation.first) ?? days.first;
-    final idx = rotation.indexOf(previousDayId);
-    final nextId = rotation[(idx + 1) % rotation.length];
+    if (recent.isEmpty) return dayById(rotation.first) ?? days.first;
+
+    final n = rotation.length;
+    var bestIdx = -1;
+    var bestScore = 0;
+    for (var i = 0; i < n; i++) {
+      if (rotation[i] != recent.first) continue;
+      // How far back does history still agree with the rotation from i? One
+      // full cycle of lookback is all that can distinguish the candidates.
+      var score = 0;
+      while (score < recent.length &&
+          score < n &&
+          rotation[(i - score) % n] == recent[score]) {
+        score++;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    // Last day is not in the rotation at all (ad-hoc or edited program) —
+    // restart the cycle rather than guess.
+    if (bestIdx < 0) return dayById(rotation.first) ?? days.first;
+
+    final nextId = rotation[(bestIdx + 1) % n];
     return dayById(nextId) ?? days.first;
   }
 }

@@ -338,6 +338,13 @@ class _SummarySheetState extends State<_SummarySheet> {
                     ),
                   ),
                   FilledButton.tonal(
+                    // The app theme's minimumSize is Size.fromHeight(52) —
+                    // infinite MIN width. That is what makes buttons fill a
+                    // Column, but inside a Row it starves the Expanded beside
+                    // it (the label wrapped to one letter per line). Buttons
+                    // sitting in a Row must state a finite width themselves.
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size(64, 44)),
                     onPressed: () =>
                         showCooldownSheet(context, widget.stretches),
                     child: const Text('Start'),
