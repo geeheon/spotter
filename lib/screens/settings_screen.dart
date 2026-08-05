@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../coaching/coaching_provider.dart';
 import '../data/export_csv.dart';
 import '../data/history.dart';
+import '../data/rule_based_program.dart';
 import '../engine/util.dart';
 import '../models/models.dart';
 import '../platform/health_sync.dart';
@@ -158,6 +159,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             label: const Text('Save profile'),
           ),
           const SizedBox(height: 24),
+          _programSection(theme),
+          const SizedBox(height: 24),
           _equipmentSection(theme),
           const SizedBox(height: 24),
           _librarySection(theme),
@@ -191,6 +194,62 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Profile saved')));
+    }
+  }
+
+  /// Rule-based program building — the Layer A path, so it works with no API
+  /// key, no network and no cost. The AI version lives in the API-key card.
+  Widget _programSection(ThemeData theme) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Program', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              'Builds a balanced full-body program from your exercises, your '
+              'goal and your days per week. No API key needed — save your '
+              'profile first so it uses the right numbers.',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => _buildProgram(context),
+              icon: const Icon(Icons.auto_awesome_motion_outlined),
+              label: const Text('Build a program'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _buildProgram(BuildContext context) async {
+    final profile = ref.read(profileProvider).value;
+    final library = ref.read(exercisesProvider).value ?? const <Exercise>[];
+    if (library.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Wait for your exercises to load first.')));
+      return;
+    }
+    final program = buildRuleBasedProgram(library: library, profile: profile);
+    if (program.days.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No programmable exercises found in your library.')));
+      return;
+    }
+    final use = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => ProgramPreviewScreen(program: program),
+    ));
+    if (use == true && context.mounted) {
+      await ref.read(dbProvider).saveProgram(program);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Program updated — check the Today tab')));
+      }
     }
   }
 
