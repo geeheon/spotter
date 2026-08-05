@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/models.dart';
 import 'db.dart';
 
@@ -29,8 +31,8 @@ class SeedService {
   }
 
   /// Upserts exercises/equipment added to the seed after the first install
-  /// (e.g. the ab power tower). Fills gaps only — existing docs are never
-  /// touched, so anything the owner has edited stays as-is.
+  /// (e.g. the ab power tower). Fills gaps only, apart from the narrow
+  /// migrations below — anything the owner has edited stays as-is.
   Future<void> _syncNewLibraryEntries() async {
     final batch = db.fs.batch();
     var dirty = false;
@@ -55,7 +57,29 @@ class SeedService {
       dirty = true;
     }
 
+    if (await _migrateLateralRaiseIncrement(batch)) dirty = true;
+
     if (dirty) await batch.commit();
+  }
+
+  /// The wall-mounted 1–10 kg pairs let lateral raises step in 1 kg instead of
+  /// 2.5 kg, but the exercise doc already exists on an installed app, so the
+  /// seed change above never reaches it. Repoint it here.
+  ///
+  /// Only fires while the increment is still the seeded 2.5 default — if the
+  /// owner has tuned it, that edit wins and this leaves the doc alone.
+  Future<bool> _migrateLateralRaiseIncrement(WriteBatch batch) async {
+    final doc = db.exercises.doc('db_lateral_raise');
+    final snap = await doc.get();
+    final data = snap.data();
+    if (data == null) return false; // not installed yet — the seed handles it
+    final increment = (data['increment_kg'] as num?)?.toDouble() ?? 2.5;
+    if (increment != 2.5) return false;
+    batch.update(doc, {
+      'increment_kg': 1,
+      'equipment_ref': 'Fixed dumbbells 1–10 kg',
+    });
+    return true;
   }
 }
 
@@ -77,6 +101,13 @@ const _equipment = Equipment(items: [
       name: 'Adjustable dumbbells',
       loadType: LoadType.dumbbell,
       incrementKg: 2.5),
+  // Wall-mounted fixed pairs, 1–10 kg. Worth its own entry because the 1 kg
+  // step is the point: a 2.5 kg jump on a 12–15 rep lateral raise at 8 kg is
+  // +31%, which stalls immediately.
+  EquipmentItem(
+      name: 'Fixed dumbbells 1–10 kg',
+      loadType: LoadType.dumbbell,
+      incrementKg: 1),
   EquipmentItem(name: 'Cable stack', loadType: LoadType.cable, incrementKg: 2.5),
   EquipmentItem(name: 'Leg machine', loadType: LoadType.machine, incrementKg: 2.5),
   EquipmentItem(
@@ -223,9 +254,10 @@ const _exercises = <Exercise>[
       id: 'db_lateral_raise',
       name: 'DB Lateral Raise',
       primaryMuscle: 'Side delts',
-      equipmentRef: 'Adjustable dumbbells',
+      equipmentRef: 'Fixed dumbbells 1–10 kg',
       repRangeLow: 12,
       repRangeHigh: 15,
+      incrementKg: 1,
       loadType: LoadType.dumbbell),
 ];
 
