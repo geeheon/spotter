@@ -62,8 +62,12 @@ void main() {
     expect(plan[0].holds, 2);
     expect(plan[1].perSide, isFalse);
     expect(plan[1].holds, 1);
-    expect(cooldownPlanSeconds(plan),
-        (cooldownSetupSeconds + cooldownHoldSeconds) * 3);
+    expect(
+        cooldownPlanSeconds(plan),
+        // quads: setup + hold + switch + hold, chest: setup + hold
+        (cooldownSetupSeconds + cooldownHoldSeconds) * 2 +
+            cooldownSwitchSeconds +
+            cooldownHoldSeconds);
   });
 
   test('every region has a label', () {

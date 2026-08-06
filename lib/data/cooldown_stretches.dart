@@ -8,10 +8,14 @@ import 'exercise_library.dart';
 
 const cooldownHoldSeconds = 30;
 
-/// Read-the-video-and-get-into-position time before each hold. Landing in a
-/// live 30 s countdown while still working out what the stretch even is cost
-/// the first third of every hold.
+/// Read-the-video-and-get-into-position time before a stretch's first hold.
+/// Landing in a live 30 s countdown while still working out what the stretch
+/// even is cost the first third of every hold.
 const cooldownSetupSeconds = 10;
+
+/// Shorter gap before the second side: the position is already understood,
+/// it's just the other ankle — a full setup here reads as padding.
+const cooldownSwitchSeconds = 5;
 
 /// Stretches that only work one limb at a time — the hold has to run twice,
 /// once per side, or half the body gets nothing. Hand-checked against the
@@ -82,10 +86,16 @@ class CooldownStretch {
 }
 
 /// Wall-clock length of a plan in seconds — every hold, both sides where the
-/// stretch needs them, plus the setup countdown that precedes each. What the
-/// summary card's estimate is built on.
+/// stretch needs them, plus the countdown that precedes each (a full setup
+/// for the first, the shorter switch for the second). What the summary card's
+/// estimate is built on.
 int cooldownPlanSeconds(List<CooldownStretch> plan) => plan.fold(
-    0, (sum, s) => sum + s.holds * (cooldownSetupSeconds + cooldownHoldSeconds));
+    0,
+    (sum, s) =>
+        sum +
+        cooldownSetupSeconds +
+        cooldownHoldSeconds +
+        (s.perSide ? cooldownSwitchSeconds + cooldownHoldSeconds : 0));
 
 /// Resolves engine-picked regions to their stretch entries. Regions whose id
 /// is somehow missing from the bundle are dropped rather than crashing —

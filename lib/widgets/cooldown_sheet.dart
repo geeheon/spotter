@@ -120,12 +120,14 @@ class _CooldownSheetState extends State<_CooldownSheet> {
     }
     if (_sidePending) {
       _side = 1;
+      // Same position, other limb — a full setup here is dead time.
+      _remaining = cooldownSwitchSeconds;
     } else {
       _index++;
       _side = 0;
+      _remaining = cooldownSetupSeconds;
     }
     _phase = _Phase.setup;
-    _remaining = cooldownSetupSeconds;
   }
 
   /// The line under the countdown: what this phase is asking for.
