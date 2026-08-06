@@ -8,6 +8,29 @@ import 'exercise_library.dart';
 
 const cooldownHoldSeconds = 30;
 
+/// Read-the-video-and-get-into-position time before a stretch's first hold.
+/// Landing in a live 30 s countdown while still working out what the stretch
+/// even is cost the first third of every hold.
+const cooldownSetupSeconds = 10;
+
+/// Shorter gap before the second side: the position is already understood,
+/// it's just the other ankle — a full setup here reads as padding.
+const cooldownSwitchSeconds = 5;
+
+/// Stretches that only work one limb at a time — the hold has to run twice,
+/// once per side, or half the body gets nothing. Hand-checked against the
+/// bundled steps ("switch legs", "perform the exercise on the opposite
+/// side"); the asset test keeps this list honest.
+const cooldownPerSideFitIds = <int>{
+  479, // Overhead triceps stretch
+  887, // Seated side bend stretch
+  475, // Low lunge with one arm raised
+  480, // Quadriceps stretch
+  886, // Seated single-leg hamstring stretch
+  477, // Lying gluteal stretch
+  882, // Calves stretch against the wall
+};
+
 const cooldownStretchFitIds = <StretchRegion, int>{
   StretchRegion.chest: 691, // Chest muscles stretch (arms behind back)
   StretchRegion.back: 474, // Child's pose stretch
@@ -54,7 +77,25 @@ class CooldownStretch {
   const CooldownStretch({required this.region, required this.exercise});
 
   String get regionLabel => stretchRegionLabel(region);
+
+  /// One limb at a time — the flow runs [cooldownHoldSeconds] per side.
+  bool get perSide => cooldownPerSideFitIds.contains(exercise.id);
+
+  /// Holds to run: 2 for a per-side stretch, 1 otherwise.
+  int get holds => perSide ? 2 : 1;
 }
+
+/// Wall-clock length of a plan in seconds — every hold, both sides where the
+/// stretch needs them, plus the countdown that precedes each (a full setup
+/// for the first, the shorter switch for the second). What the summary card's
+/// estimate is built on.
+int cooldownPlanSeconds(List<CooldownStretch> plan) => plan.fold(
+    0,
+    (sum, s) =>
+        sum +
+        cooldownSetupSeconds +
+        cooldownHoldSeconds +
+        (s.perSide ? cooldownSwitchSeconds + cooldownHoldSeconds : 0));
 
 /// Resolves engine-picked regions to their stretch entries. Regions whose id
 /// is somehow missing from the bundle are dropped rather than crashing —
