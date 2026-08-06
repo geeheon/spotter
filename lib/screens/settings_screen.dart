@@ -425,7 +425,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final sessions = await loadRecentSessions(db, limit: 2000);
       final exMap = ref.read(exerciseMapProvider);
       final program = ref.read(programProvider).value;
-      final csv = workoutHistoryCsv(sessions, exMap, program: program);
+      // Bodyweight movements are credited with the lifter's own mass, exactly
+      // as the summary and history screens do — an export whose tonnage
+      // disagrees with the app is worse than no tonnage at all.
+      final csv = workoutHistoryCsv(sessions, exMap,
+          program: program,
+          bodyweightKg: ref.read(profileProvider).value?.weightKg);
       final name =
           'spotter_export_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv';
       final ok = await ShareFile.shareText(

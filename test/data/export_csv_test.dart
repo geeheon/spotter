@@ -13,6 +13,18 @@ void main() {
         repRangeLow: 8,
         repRangeHigh: 12,
         cardio: true),
+    'dips': const Exercise(
+        id: 'dips',
+        name: 'Dips',
+        repRangeLow: 5,
+        repRangeHigh: 10,
+        bodyweight: true),
+    'incline': const Exercise(
+        id: 'incline',
+        name: 'Incline DB Press',
+        repRangeLow: 8,
+        repRangeHigh: 12,
+        loadType: LoadType.dumbbell),
   };
   final program = const Program(id: 'main', name: 'P', days: [
     ProgramDay(id: 'A', name: 'Workout A'),
@@ -53,11 +65,70 @@ void main() {
 
     final csv = workoutHistoryCsv([newer, older], exMap, program: program);
     final lines = csv.trim().split('\n');
-    expect(lines.first,
-        'date,workout,exercise,set,type,reps,weight_kg,rpe,duration_min,workout_notes');
+    expect(
+        lines.first,
+        'date,workout,exercise,set,type,reps,weight_kg,load_kg,volume_kg,rpe,'
+            'duration_min,workout_notes');
     expect(lines.length, 3);
-    expect(lines[1], startsWith('2026-07-30,Workout A,Bench Press,1,warmup,10,20'));
-    expect(lines[2], startsWith('2026-08-02,Workout A,Bench Press,1,normal,8,60,8.5'));
+    // Warm-up: logged weight kept, but it moves no counted volume.
+    expect(lines[1],
+        startsWith('2026-07-30,Workout A,Bench Press,1,warmup,10,20,0,0'));
+    expect(lines[2],
+        startsWith('2026-08-02,Workout A,Bench Press,1,normal,8,60,60,480,8.5'));
+  });
+
+  test('bodyweight lifts export the mass they actually moved', () {
+    final s = session('w1', DateTime(2026, 8, 1), [
+      // Unloaded dips: logged 0 kg, but 63 kg of lifter went up and down.
+      WorkoutSet(
+          id: 's1',
+          exerciseId: 'dips',
+          setIndex: 0,
+          reps: 6,
+          weightKg: 0,
+          loggedAt: DateTime(2026, 8, 1)),
+      // Belt-loaded dips add to bodyweight rather than replacing it.
+      WorkoutSet(
+          id: 's2',
+          exerciseId: 'dips',
+          setIndex: 1,
+          reps: 5,
+          weightKg: 5,
+          loggedAt: DateTime(2026, 8, 1)),
+      // Dumbbells are logged per hand; both hands did the work.
+      WorkoutSet(
+          id: 's3',
+          exerciseId: 'incline',
+          setIndex: 0,
+          reps: 10,
+          weightKg: 7.5,
+          loggedAt: DateTime(2026, 8, 1)),
+    ]);
+    final rows =
+        workoutHistoryCsv([s], exMap, program: program, bodyweightKg: 63)
+            .trim()
+            .split('\n');
+    expect(rows[1], contains(',6,0,63,378,')); // reps, logged, load, volume
+    expect(rows[2], contains(',5,5,68,340,'));
+    expect(rows[3], contains(',10,7.5,15,150,'));
+  });
+
+  test('without a profile bodyweight, bodyweight lifts stay at zero', () {
+    // No weight on file means no credit to give — better a visible 0 than an
+    // invented number the app never used.
+    final s = session('w1', DateTime(2026, 8, 1), [
+      WorkoutSet(
+          id: 's1',
+          exerciseId: 'dips',
+          setIndex: 0,
+          reps: 6,
+          weightKg: 0,
+          loggedAt: DateTime(2026, 8, 1)),
+    ]);
+    final rows = workoutHistoryCsv([s], exMap, program: program)
+        .trim()
+        .split('\n');
+    expect(rows[1], contains(',6,0,0,0,'));
   });
 
   test('cardio duration lands in duration_min', () {
