@@ -330,7 +330,7 @@ class _SummarySheetState extends State<_SummarySheet> {
                         Text(
                           '${widget.stretches.length} stretches for '
                           "today's muscles · ~"
-                          '${(widget.stretches.length * cooldownHoldSeconds / 60).ceil()} min',
+                          '${(cooldownPlanSeconds(widget.stretches) / 60).ceil()} min',
                           style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant),
                         ),

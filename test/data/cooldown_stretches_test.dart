@@ -37,6 +37,35 @@ void main() {
     }
   });
 
+  test('per-side flags match what the bundled steps say', () {
+    // The steps of a unilateral stretch always end with a "switch legs" /
+    // "opposite side" instruction — so the library itself can verify the
+    // hand-kept id list, and a swapped stretch id fails here.
+    final switchSides =
+        RegExp(r'switch (legs|sides|arms)|opposite side', caseSensitive: false);
+    for (final id in cooldownStretchFitIds.values) {
+      final ex = library.fitById(id)!;
+      final unilateral = ex.steps.any(switchSides.hasMatch);
+      expect(cooldownPerSideFitIds.contains(id), unilateral,
+          reason: '$id (${ex.name}): steps say '
+              '${unilateral ? '' : 'nothing about '}switching sides');
+    }
+  });
+
+  test('plan length counts both sides and the setup time before each hold',
+      () {
+    // Quads are per side (2 holds), chest is not (1) — 3 holds, each with a
+    // setup countdown in front of it.
+    final plan = cooldownStretchesFor(
+        [StretchRegion.quads, StretchRegion.chest], library);
+    expect(plan[0].perSide, isTrue);
+    expect(plan[0].holds, 2);
+    expect(plan[1].perSide, isFalse);
+    expect(plan[1].holds, 1);
+    expect(cooldownPlanSeconds(plan),
+        (cooldownSetupSeconds + cooldownHoldSeconds) * 3);
+  });
+
   test('every region has a label', () {
     for (final region in StretchRegion.values) {
       expect(stretchRegionLabel(region), isNotEmpty);

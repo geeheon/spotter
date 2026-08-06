@@ -8,8 +8,11 @@ import '../theme.dart';
 import 'loop_video.dart';
 
 /// Guided post-workout stretch flow: one stretch at a time with its video
-/// demo and a hold countdown. Auto-advances on completion; entirely
-/// skippable — closing early is always fine.
+/// demo, a setup countdown to get into position, then the hold. Unilateral
+/// stretches (quad stretch, single-leg hamstring, figure four…) run that
+/// pair TWICE, once per side, so the second leg gets the same 30 s as the
+/// first. Auto-advances through every phase; entirely skippable — closing
+/// early is always fine.
 Future<void> showCooldownSheet(
     BuildContext context, List<CooldownStretch> stretches) {
   return showModalBottomSheet<void>(
@@ -29,14 +32,29 @@ class _CooldownSheet extends StatefulWidget {
   State<_CooldownSheet> createState() => _CooldownSheetState();
 }
 
+/// Every hold is preceded by a setup countdown: read the steps, watch the
+/// clip, get into position. Then the hold itself.
+enum _Phase { setup, hold }
+
 class _CooldownSheetState extends State<_CooldownSheet> {
   int _index = 0;
-  int _remaining = cooldownHoldSeconds;
+
+  /// 0 = first side (or the only hold), 1 = second side.
+  int _side = 0;
+  _Phase _phase = _Phase.setup;
+  int _remaining = cooldownSetupSeconds;
   Timer? _timer;
 
   bool get _running => _timer != null;
   CooldownStretch get _current => widget.stretches[_index];
   bool get _isLast => _index >= widget.stretches.length - 1;
+  bool get _isSetup => _phase == _Phase.setup;
+
+  /// The other side is still owed on the current stretch.
+  bool get _sidePending => _current.perSide && _side == 0;
+
+  /// Nothing left after this phase.
+  bool get _isFinalPhase => _isLast && !_sidePending && _phase == _Phase.hold;
 
   @override
   void dispose() {
@@ -60,35 +78,66 @@ class _CooldownSheetState extends State<_CooldownSheet> {
       setState(() => _remaining--);
       return;
     }
-    HapticFeedback.mediumImpact();
-    if (_isLast) {
+    if (_isFinalPhase) {
+      HapticFeedback.mediumImpact();
       // Cancel before popping: dispose only runs after the exit animation,
       // and one more tick during it would pop the summary sheet underneath.
       _timer?.cancel();
       _timer = null;
       Navigator.of(context).pop();
-    } else {
-      // Auto-advance keeps the countdown RUNNING — the lifter is mid-stretch
-      // with their hands occupied; landing paused would defeat the flow.
-      setState(() {
-        _index++;
-        _remaining = cooldownHoldSeconds;
-      });
+      return;
     }
+    // Two buzzes when the hold itself starts, one for a phase that only asks
+    // the lifter to move — face-down on the mat the pattern is the signal.
+    HapticFeedback.mediumImpact();
+    if (_isSetup) {
+      Future.delayed(
+          const Duration(milliseconds: 180), HapticFeedback.mediumImpact);
+    }
+    // Auto-advance keeps the countdown RUNNING — the lifter is mid-stretch
+    // with their hands occupied; landing paused would defeat the flow.
+    setState(_advance);
   }
 
   void _next() {
-    if (_isLast) {
+    if (_isFinalPhase) {
       _timer?.cancel();
       _timer = null;
       Navigator.of(context).pop();
       return;
     }
     // Manual skip keeps the current run/pause state.
-    setState(() {
-      _index++;
+    setState(_advance);
+  }
+
+  /// Phase order: setup → hold, then the second side (setup → hold again) if
+  /// the stretch has one, then the next stretch. Wrap calls in setState.
+  void _advance() {
+    if (_isSetup) {
+      _phase = _Phase.hold;
       _remaining = cooldownHoldSeconds;
-    });
+      return;
+    }
+    if (_sidePending) {
+      _side = 1;
+    } else {
+      _index++;
+      _side = 0;
+    }
+    _phase = _Phase.setup;
+    _remaining = cooldownSetupSeconds;
+  }
+
+  /// The line under the countdown: what this phase is asking for.
+  String _caption(CooldownStretch s) {
+    if (_isSetup) {
+      if (_side == 1) return 'switch sides — hold starts automatically';
+      return 'get into position — hold starts automatically';
+    }
+    if (!s.perSide) return 'hold';
+    return _side == 0
+        ? 'hold this side — the other side gets its own $cooldownHoldSeconds s'
+        : 'other side — same hold';
   }
 
   @override
@@ -149,7 +198,11 @@ class _CooldownSheetState extends State<_CooldownSheet> {
                   Text(s.exercise.name,
                       style: theme.textTheme.titleMedium
                           ?.copyWith(fontWeight: FontWeight.w600)),
-                  Text(s.regionLabel, style: muted),
+                  Text(
+                      s.perSide
+                          ? '${s.regionLabel} · side ${_side + 1} of 2'
+                          : s.regionLabel,
+                      style: muted),
                   // The video shows the shape; the steps say how to get into
                   // it. A handful of entries ship none — then the clip alone
                   // has to carry it.
@@ -187,28 +240,31 @@ class _CooldownSheetState extends State<_CooldownSheet> {
               style: theme.textTheme.displaySmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
-                color: _running ? SpotterColors.up : null,
+                // Only the hold itself is "live" green; the setup countdown
+                // stays neutral so a glance tells you which one is running.
+                color: _running && !_isSetup ? SpotterColors.up : null,
               ),
             ),
           ),
           Center(
-            child: Text(
-              'hold — sides with a left/right version get '
-              '$cooldownHoldSeconds s each',
-              style: muted,
-              textAlign: TextAlign.center,
-            ),
+            child: Text(_caption(s), style: muted, textAlign: TextAlign.center),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: _toggle,
             icon: Icon(_running ? Icons.pause : Icons.play_arrow),
-            label: Text(_running ? 'Pause' : 'Start hold'),
+            label: Text(_running
+                ? 'Pause'
+                : (_isSetup ? 'Start' : 'Resume hold')),
           ),
           const SizedBox(height: 4),
           TextButton(
             onPressed: _next,
-            child: Text(_isLast ? 'Done' : 'Next stretch'),
+            child: Text(_isSetup
+                ? 'Start hold now'
+                : (_sidePending
+                    ? 'Switch sides'
+                    : (_isLast ? 'Done' : 'Next stretch'))),
           ),
         ],
       ),
