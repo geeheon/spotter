@@ -35,6 +35,44 @@ void main() {
     expect(h!.action, AutoRegAction.stop);
   });
 
+  test('top of the range with NO rpe -> hold the weight, never add', () {
+    // The regression that made the lifter ramp weight up within an exercise:
+    // a missing RPE counted as "that was easy", so set 1 hitting the top of
+    // the range was enough to be told to go up. Double progression then judged
+    // the session on the heaviest set and called it a miss.
+    final h = autoRegulate(
+        repsDone: [12],
+        rpeDone: [null],
+        repLow: 8,
+        repHigh: 12,
+        setsDone: 1,
+        setsTarget: 4);
+    expect(h!.action, AutoRegAction.onTrack);
+    expect(h.message, contains('next session'));
+  });
+
+  test('an easy set still earns more load when the rpe says so', () {
+    final h = autoRegulate(
+        repsDone: [12],
+        rpeDone: [6.5],
+        repLow: 8,
+        repHigh: 12,
+        setsDone: 1,
+        setsTarget: 4);
+    expect(h!.action, AutoRegAction.addWeight);
+  });
+
+  test('top of the range at a hard rpe holds rather than adding', () {
+    final h = autoRegulate(
+        repsDone: [12],
+        rpeDone: [9],
+        repLow: 8,
+        repHigh: 12,
+        setsDone: 1,
+        setsTarget: 4);
+    expect(h!.action, AutoRegAction.onTrack);
+  });
+
   test('within range -> on track', () {
     final h = autoRegulate(
         repsDone: [5],
